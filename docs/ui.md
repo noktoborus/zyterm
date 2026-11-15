@@ -309,7 +309,7 @@ the command palette, the command history, the sources, and every list to choose
 from — a list is a menu with the entry in use marked.
 
 `egui-plate-menu` knows `egui` and `nucleo-matcher` and nothing else. It is a
-project of its own, https://github.com/noktoborus/egui-plate-menu, which obusina uses too.
+project of its own, https://github.com/noktoborus/egui-plate-menu, which other applications use too.
 Entries are
 plain data built in `src/ui/menu.rs`; a choice comes back as
 `egui_plate_menu::Chosen` — the identifier and the modifiers held on that frame.

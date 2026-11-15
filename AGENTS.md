@@ -74,13 +74,13 @@ EX-  zyt_term::Terminal reading `settings.yaml`
 EX-  a widget crate reading `settings.yaml` or holding text of its own
 
 RULE plate_menu.shared : `egui-plate-menu` is https://github.com/noktoborus/egui-plate-menu, a
-     project of its own that obusina uses too, taken from git at one commit
-     (`rev`), never at a branch
+     project of its own that other applications use too, taken from git at
+     one commit (`rev`), never at a branch
 WHY  one menu on one egui; two copies drifted apart. A commit builds the same
      today and in a year; a branch moves under the build
-THEN a change of the menu is made there (/workspace/egui-plate-menu), under its
-     AGENTS.md, and keeps obusina working; a behaviour one of the two does not
-     want is an option. It reaches zyterm when the commit is pushed and `rev`
+THEN a change of the menu is made in its own repository, under its
+     AGENTS.md, and keeps the other applications working; a behaviour one of
+     them does not want is an option. It reaches zyterm when the commit is pushed and `rev`
      names it
 EX-  egui-plate-menu = { git = "…", branch = "main" }
 
@@ -153,7 +153,7 @@ RULE doc.files = README.md, ARCHITECTURE.md, docs/*.md, crates/*/README.md,
      docs/arch/showcase/shots/*.scheme
 RULE doc.lang = english, plain and technical
 RULE doc.plans = the branch `plans`, the work that is put off, one file a
-     subject (`RULE plans.project` of /workspace/AGENTS.md)
+     subject, a history of its own
 THEN a part that is built leaves `plans`; main carries no plan
 
 RULE text.lang = simplified english with no filler: short sentences, common
@@ -260,8 +260,8 @@ THEN change the file with the code, in the same commit; delete what is gone
 EX-  a paragraph about a control the status bar no longer has
 
 RULE doc.schemes = docs/arch/showcase/shots/*.scheme, the schemes of threads,
-     buffers and states agreed with the user on a desk of showcase
-THEN a scheme agreed on a desk moves here, in english; the desk keeps no copy
+     buffers and states agreed with the user
+THEN a scheme agreed with the user is kept here, in english
 THEN its first line names its subsystems and their paths:
      `# subsystems: <subsystem> (<paths>), ...`; a `note Subsystems:` says them
      on the page
@@ -269,10 +269,9 @@ THEN a view `Now` draws the code; a view `Plan` draws a plan file, named in
      the second line
 THEN it changes with the code or the plan it draws, in the same commit
      (`RULE doc.current`); a view of a plan that was built becomes `Now`
-THEN it is checked by `showcase scheme <file>`, never by a look at the page
-THEN showcase shows the directory as the desk `zyterm-arch`, a link:
-     `ln -s ../../zyterm/docs/arch/showcase /workspace/showcase/desks/zyterm-arch`;
-     the notes of the desk are not tracked (`docs/arch/showcase/.gitignore`)
+THEN it is checked by the checker of schemes, never by a look at a page;
+     what a viewer writes beside it is not tracked
+     (`docs/arch/showcase/.gitignore`)
 
 ## Comments
 
@@ -604,7 +603,7 @@ REF  docs/journal.md
 ## Tools
 
 RULE tools = docs/tools.md, which tool to use for which task
-THEN a new tool goes to `/opt/packages.sh` and to that file
+THEN a new tool goes to that file, with its version
 RULE tools.read : a summary is read before a file; a file is opened only
      when the summary does not answer
 EX+  `tools/inventory.sh map zyt-term`, then the one module it names
@@ -640,7 +639,7 @@ THEN build, run the window, act on it, take a picture after each step and look
      at every picture before saying what it shows; the configuration is a
      scratch directory, never one of a person
 RULE gui.display.x11 = display :88
-WHY  :99 is a display of the desktop of the user, reachable from the container;
+WHY  :99 is a display of the desktop of the user, reachable from the machine;
      a window opened there is on that desktop, and a picture taken of it shows
      that desktop
 THEN X11, with no window manager, so the window is given the focus; the display
@@ -656,7 +655,7 @@ THEN Wayland, as the user `headless`: cage refuses to run as root. Its runtime
      processor:
        runuser -u headless -- env -u DISPLAY XDG_RUNTIME_DIR=<run> HOME=<home> \
          WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
-         cage -- /workspace/zyterm/target/debug/zyterm &
+         cage -- "$PWD/target/debug/zyterm" &
        runuser -u headless -- env XDG_RUNTIME_DIR=<run> WAYLAND_DISPLAY=wayland-0 \
          wtype -s 300 'echo hi' -k Return -s 300
        runuser -u headless -- env XDG_RUNTIME_DIR=<run> WAYLAND_DISPLAY=wayland-0 grim shot.png

@@ -3,8 +3,7 @@
 This file lists which tool to use for each task. The rules for using them are
 in `AGENTS.md`.
 
-`/opt/packages.sh` installs the tools that the image of the container does
-not have. A command that uses them runs after `. /opt/env.sh`.
+Each tool is a command on PATH, of the version this file names.
 
 ## Reading code
 

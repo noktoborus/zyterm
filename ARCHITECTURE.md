@@ -20,7 +20,7 @@ where each subject is written down. The chapters are in `docs/`.
 | `docs/journal.md` | the journals of debugging: the line, the messages |
 | `docs/tools.md` | the tools to read, measure, check and test the code |
 | the branch `plans` | work that is put off, one file a subject |
-| `docs/arch/showcase/shots/*.scheme` | the schemes of threads and buffers, a desk of showcase (`RULE doc.schemes`) |
+| `docs/arch/showcase/shots/*.scheme` | the schemes of threads and buffers (`RULE doc.schemes`) |
 
 ## Crates
 
@@ -47,7 +47,7 @@ No library crate depends on another, except `zyt-term-egui`, which renders
 `zyt-script` — which share its buffer, `zyt-bytes`. Only the binary knows all of them and only the binary holds user
 facing text. What a caller has to know about a crate is in its own README.
 `egui-plate-menu` is a project of its own, https://github.com/noktoborus/egui-plate-menu,
-shared with obusina and taken at one commit (`RULE plate_menu.shared`).
+shared with other applications and taken at one commit (`RULE plate_menu.shared`).
 
 ## Threads
 

@@ -15,12 +15,11 @@
 #                                      the options of `cargo modules structure`,
 #                                      `--bin zyterm --max-depth 1` for the binary
 #
-# The tools come from /opt/packages.sh.
+# The tools of docs/tools.md are on PATH.
 
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-. /opt/env.sh
 OUT=target/inventory
 mkdir -p "$OUT"
 HERE=$(dirname "$0")
