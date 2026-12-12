@@ -89,7 +89,7 @@ a proxy through voluntary switches.
 - [ ] Repeat step 1 on Linux and Windows. Compare the same workloads on
   the same host. Record build time and binary size as well. Keep the
   synchronous path if async adds cost without a measured benefit.
-- [ ] Consider Bluetooth and network I/O separately. Keep the Lua protocol
+- [ ] Assess network I/O. Keep the Lua protocol
   decisions in `telnet-client.md` and `telnet-server.md`. A Tokio source
   does not require the async Lua API deferred in `threads.md`.
 - [ ] Move an existing worker only after its replacement passes the same
