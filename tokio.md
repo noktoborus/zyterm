@@ -91,6 +91,8 @@ the same byte, latency, cancellation and shutdown checks.
 
 ### Other plans
 
+See [PTY and serial I/O](tokio-pty-serial.md) for open migration questions.
+
 Keep the client probe, host checks, remote process lifetime and menu in
 `container-exec.md`. A future client needs tests for actual connect
 cancellation, partial writes across resize, late replies and disconnect.
