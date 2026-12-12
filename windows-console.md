@@ -1,9 +1,11 @@
 # Windows console
 
-## Process exit
+## Check on Windows
 
-ZYTerm can still show a program as running after it exits. Check whether
-ConPTY keeps the output pipe open after the child exits.
+Run `cargo test -p zyt-pty --test windows_exit` with system ConPTY and
+again with the release copies of `conpty.dll` and `OpenConsole.exe` beside
+the test executable. Check the last line, exit code and forced shutdown.
+Wine 11.0 required a test copy of `portable-pty` with cursor inheritance off.
 
 ## Ctrl+Z stops input
 
@@ -20,13 +22,13 @@ uses it for Undo in Windows mode. A program that uses
 [CRT text input](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/read)
 can read it as EOF. This alone does not close the PTY.
 
-Check two paths in `crates/zyt-pty/src/lib.rs` on Windows:
+On Wine 11.0, after Ctrl+Z and Enter, two calls to `_read` returned zero.
+`ReadFile` on the same handle then read the next line. Check which API
+the affected program uses.
 
-- The reader calls `reap` only after it leaves the read loop. A blocked
-  read can hide a child exit. Check child status while the read is pending.
-- The writer exits silently on a write or flush error. A live child can
-  then lose all further input. Record the first error and the child status.
-  Do not log input bytes.
+The writer in `crates/zyt-pty/src/lib.rs` exits silently on a write or flush
+error. If the child is still alive, record the first error and child status.
+Do not log input bytes.
 
 ## Reproduce on Windows
 
