@@ -30,9 +30,23 @@ Keep two `ByteSwap` buffers per source. Only control events go through channels.
 
 ### 2. Check the first async client
 
-- [ ] Try `bollard` against Docker and the Docker API of Podman. The direct
-  API probe passed on Linux with both engines at API v1.44. The Rust client
-  and Windows named pipes still need tests.
+- [ ] In the development container, build the client and run automated
+  tests with a local test server. Keep the suite independent of engine
+  sockets and running containers.
+
+#### Manual checks on hosts with Docker or Podman
+
+The direct API probe passed on Linux with both engines at API v1.44.
+It did not use `bollard`. Run the following checks by hand with `bollard`
+for each pair below. Record the engine version and result for each run.
+
+- [ ] Linux, Docker Engine over a Unix socket.
+- [ ] Linux, Podman over its Docker-compatible Unix socket.
+- [ ] Windows, Docker Desktop over a named pipe.
+- [ ] Windows, Podman Machine over a named pipe.
+
+#### Steps for each manual run
+
 - [ ] Use a local Unix socket or Windows named pipe. Check the selected
   engine before starting a command. Do not silently switch engines.
 - [ ] List containers, start an interactive exec with a TTY, resize it,
