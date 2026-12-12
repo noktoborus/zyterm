@@ -113,13 +113,20 @@ const HELD_BACK: Duration = Duration::from_millis(250);
 /// stayed may never hand one over at all. So it is asked for, again and again,
 /// for a second and no longer, and it is asked in the thread that read the
 /// output and nowhere near the interface.
+#[cfg(unix)]
 const REAP_LIMIT: Duration = Duration::from_secs(1);
 /// How long the reaping waits between two tries.
+#[cfg(unix)]
 const REAP_STEP: Duration = Duration::from_millis(5);
+
+type Master = Box<dyn portable_pty::MasterPty + Send>;
 
 /// A running local console.
 pub struct PtySession {
-    master: Arc<Mutex<Box<dyn portable_pty::MasterPty + Send>>>,
+    master: Arc<Mutex<Option<Master>>>,
+    #[cfg(windows)]
+    killer: Mutex<Box<dyn portable_pty::ChildKiller + Send + Sync>>,
+    #[cfg(unix)]
     child: Arc<Mutex<Box<dyn portable_pty::Child + Send + Sync>>>,
     rx: Arc<ByteSwap>,
     tx: Arc<ByteSwap>,
@@ -182,27 +189,52 @@ impl PtySession {
                 source: source.into(),
             })?;
 
-        let rx = ByteSwap::with_size(256 * 1024);
-        let tx = ByteSwap::with_size(0);
-        let hold = Arc::new(ReadHold::new());
-        let running = Arc::new(AtomicBool::new(true));
-        let child = Arc::new(Mutex::new(child));
-        let code: Arc<Mutex<Option<i32>>> = Arc::new(Mutex::new(None));
         let ready = Readiness::of(&*pair.master);
-        let master = Arc::new(Mutex::new(pair.master));
+        let session = Self {
+            master: Arc::new(Mutex::new(Some(pair.master))),
+            #[cfg(unix)]
+            child: Arc::new(Mutex::new(child)),
+            #[cfg(windows)]
+            killer: Mutex::new(child.clone_killer()),
+            rx: ByteSwap::with_size(256 * 1024),
+            tx: ByteSwap::with_size(0),
+            hold: Arc::new(ReadHold::new()),
+            running: Arc::new(AtomicBool::new(true)),
+            code: Arc::new(Mutex::new(None)),
+            program,
+        };
+
+        #[cfg(windows)]
+        let waiter = spawn_thread("zyt-pty-wait", {
+            let master = session.master.clone();
+            let code = session.code.clone();
+            move || {
+                let mut child = child;
+                let status = child.wait().ok().map(|s| s.exit_code() as i32);
+                *code.lock().unwrap_or_else(|e| e.into_inner()) = status;
+                let console = master.lock().unwrap_or_else(|e| e.into_inner()).take();
+                drop(console);
+            }
+        })?;
 
         spawn_thread("zyt-pty-read", {
-            let master = master.clone();
-            let rx = rx.clone();
-            let hold = hold.clone();
-            let running = running.clone();
-            let child = child.clone();
-            let code = code.clone();
+            #[cfg(unix)]
+            let master = session.master.clone();
+            let rx = session.rx.clone();
+            let hold = session.hold.clone();
+            let running = session.running.clone();
+            #[cfg(unix)]
+            let child = session.child.clone();
+            #[cfg(unix)]
+            let code = session.code.clone();
             move || {
+                #[cfg(unix)]
                 let _master = master;
                 let mut buffer = vec![0u8; 64 * 1024];
                 loop {
                     if !running.load(Ordering::Relaxed) {
+                        #[cfg(windows)]
+                        let _ = std::io::copy(&mut reader, &mut std::io::sink());
                         break;
                     }
                     // The reading held on purpose is the same thing as a full
@@ -231,10 +263,13 @@ impl PtySession {
                         }
                     }
                 }
+                #[cfg(unix)]
                 if let Ok(reaped) = reap(&child) {
                     *code.lock().unwrap_or_else(|error| error.into_inner()) = reaped;
                 }
-                running.store(false, Ordering::Relaxed);
+                #[cfg(windows)]
+                let _ = waiter.join();
+                running.store(false, Ordering::Release);
                 if let Some(notify) = &notify {
                     notify();
                 }
@@ -242,8 +277,8 @@ impl PtySession {
         })?;
 
         spawn_thread("zyt-pty-write", {
-            let tx = tx.clone();
-            let running = running.clone();
+            let tx = session.tx.clone();
+            let running = session.running.clone();
             move || {
                 let mut buffer = Vec::with_capacity(8 * 1024);
                 while running.load(Ordering::Relaxed) {
@@ -258,16 +293,7 @@ impl PtySession {
             }
         })?;
 
-        Ok(Self {
-            master,
-            child,
-            rx,
-            tx,
-            hold,
-            running,
-            code,
-            program,
-        })
+        Ok(session)
     }
 
     /// Program running in the session.
@@ -337,6 +363,8 @@ impl PtySession {
         self.master
             .lock()
             .map_err(|_| PtyError::Ended)?
+            .as_ref()
+            .ok_or(PtyError::Ended)?
             .resize(window_size(columns, rows, cell))
             .map_err(|source| PtyError::Resize {
                 columns,
@@ -347,33 +375,38 @@ impl PtySession {
 
     /// True while the shell is running or output is still buffered.
     pub fn is_running(&self) -> bool {
-        self.running.load(Ordering::Relaxed) || !self.rx.is_empty()
+        self.running.load(Ordering::Acquire) || !self.rx.is_empty()
     }
 
     /// Code the program ended with, once it has ended.
     ///
-    /// Nothing is waited for here: the thread that read the output waited for
-    /// the status when the output stopped, and this is what it found. A program
-    /// that is still running, and one that never handed a status over, answer
-    /// `None`. The code is what tells an ordinary end from a failure, so it is
-    /// asked for after [`Self::is_running`] has turned false.
+    /// On Windows a worker waits for the child and closes ConPTY outside the
+    /// master lock. Closing can block until the reader drains the last output.
+    /// On Unix the reader checks the status after the output ends.
     pub fn exit_code(&self) -> Option<i32> {
         *self.code.lock().unwrap_or_else(|error| error.into_inner())
     }
 
     /// Ends the session and waits for nothing.
     ///
-    /// The program and its process group are killed, and both threads are woken
-    /// from their waits: the reading one may stand waiting for room in a full
-    /// buffer. It reaps the program, so no caller waits for it to be gone.
+    /// Kills the program and, on Unix, its process group. Wakes the workers.
+    /// On Windows the reader drains the pipe while ConPTY closes.
     pub fn shutdown(&self) -> Result<()> {
         self.running.store(false, Ordering::Relaxed);
         self.hold.set(false);
         self.tx.wake();
         self.rx.wake();
-        let mut child = self.child.lock().map_err(|_| PtyError::Ended)?;
-        if matches!(child.try_wait(), Ok(None)) {
-            kill(child.as_mut());
+        #[cfg(windows)]
+        {
+            let mut killer = self.killer.lock().map_err(|_| PtyError::Ended)?;
+            let _ = killer.kill();
+        }
+        #[cfg(unix)]
+        {
+            let mut child = self.child.lock().map_err(|_| PtyError::Ended)?;
+            if matches!(child.try_wait(), Ok(None)) {
+                kill(child.as_mut());
+            }
         }
         Ok(())
     }
@@ -399,17 +432,12 @@ fn kill(child: &mut (dyn portable_pty::Child + Send + Sync)) {
     let _ = kill_process_group(group, Signal::KILL);
 }
 
-/// Kills the program. It returns at once: the system ends the process.
-#[cfg(not(unix))]
-fn kill(child: &mut (dyn portable_pty::Child + Send + Sync)) {
-    let _ = child.kill();
-}
-
 /// Asks the operating system for the status of the program until it has one,
 /// and gives up after [`REAP_LIMIT`].
 ///
 /// The lock on the child is taken and given back around every try, so a shutdown
 /// that wants to end the program never waits on this for longer than one try.
+#[cfg(unix)]
 fn reap(child: &Mutex<Box<dyn portable_pty::Child + Send + Sync>>) -> Result<Option<i32>> {
     let deadline = std::time::Instant::now() + REAP_LIMIT;
     loop {
@@ -475,11 +503,13 @@ impl Readiness {
     }
 }
 
-fn spawn_thread(name: &str, body: impl FnOnce() + Send + 'static) -> Result<()> {
+fn spawn_thread(
+    name: &str,
+    body: impl FnOnce() + Send + 'static,
+) -> Result<std::thread::JoinHandle<()>> {
     std::thread::Builder::new()
         .name(name.to_string())
         .spawn(body)
-        .map(|_| ())
         .map_err(|source| PtyError::ThreadStart { source })
 }
 

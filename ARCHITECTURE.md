@@ -56,6 +56,7 @@ ui thread        draws, reads settings, owns Session: the source, the scripts
 screen           one per window: owns the terminal and tmux, feeds them
 port worker      one per open port: opens, reads, writes, polls modem lines
 pty read/write   one pair per console
+pty wait         Windows only, one per console: waits for exit and closes ConPTY
 script           one per running script, plus one per program it started
 transfer         one per file task
 theme watcher    waits for the desktop colour change signal

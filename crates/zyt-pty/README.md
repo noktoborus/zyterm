@@ -36,22 +36,19 @@ already waiting on the pty is answered once more — the flag is looked at betwe
 two reads, and a read of a pty waits for as long as the program is quiet — so
 one chunk may still arrive after the hold is set, and everything after it waits.
 
-A session that ends stops reading at once, even while something its program
-left behind still holds the pty. A read of a pty ends only when the last handle
-of the other side is closed, and a daemon of the program — a server of tmux
-keeps the terminal of its client — may hold one for ever. So on Unix the reading
-waits for the pty with `poll`, `HELD_BACK` at a time, and looks at the session
-between two waits. The reading thread holds the master, so the descriptor it
-waits on stays the master's; when the thread ends the master is closed, and the
-daemon sees its terminal go.
+On Unix the reader uses `poll` so it can stop on shutdown even if a daemon
+still holds the other end of the pty. After output stops, the reader checks
+the child status for up to `REAP_LIMIT`.
 
-`shutdown`, and a drop of the session, kill the program and its process group
-and wait for nothing. The reading thread reaps the program.
+On Windows the output pipe can stay open after the child exits. A worker
+waits for the child, saves its exit code and closes ConPTY. This can end
+other processes still attached to that console. The reader drains the pipe
+during the close. On a normal exit, `is_running()` stays true until the
+reader finishes and the caller takes the last bytes.
 
-The reading thread asks the operating system for the exit status when the output
-stops, for a second, in that thread, so a console that is over has its code by
-the time `is_running()` turns false. A shell that still runs, and one that
-closed its handles and stayed, answer nothing.
+`shutdown` and dropping the session stop the child without waiting. On Unix
+they also stop its process group. On Windows the reader discards any further
+output so a full pipe cannot block the close.
 
 The window size carries pixels beside the cells: `PtyConfig::cell` is how large
 one cell is, and the size told to the kernel is that multiplied by the grid. A
