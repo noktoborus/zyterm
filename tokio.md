@@ -46,21 +46,17 @@ a proxy through voluntary switches.
 
 ### 3. Let async tasks wait on ByteSwap
 
-- [ ] First fix `wait_for_room` in a separate change. After a wake, check
-  the current limit. Test increasing the limit and removing it while a
-  producer waits on a full buffer.
-- [ ] Add an optional `tokio` feature to `zyt-bytes`. Keep the existing
-  mutex, vector swap, condition variables and blocking API. Check the
-  crate with the feature both off and on.
-- [ ] Add async waits for outgoing data and incoming space. Use separate
-  `Notify` values. Register before checking the condition and check it
-  again on wake. Never hold the buffer lock across an await.
-- [ ] Wake the right side on push, take, clear, resize and shutdown. Test
-  a wake before a wait, repeated wakes, cancellation and both directions
-  across the sync and async boundary. Avoid duplicate wakeups on idle paths.
-- [ ] Limit reads to free space. If the limit shrinks during a read, keep
-  the bytes already read. Account for any unread part of a client chunk.
-  A full receive buffer must still allow writes and cancellation.
+- [x] Recheck the size after a blocking wake. Test a larger limit and
+  removal of the limit while the buffer is full (`5a34819`).
+- [x] Add optional Tokio waits for data and space. Keep the blocking API.
+  Test with and without the feature (`63b60f2`).
+- [x] Test wake order, cancellation, both kinds of take, clear, resize,
+  shutdown and a full receive buffer with output pending (`63b60f2`).
+- [x] Check a chunk split across reads and a smaller limit during a read
+  at the buffer boundary (`63b60f2`).
+- [ ] In the first async source, limit reads to free space, retain the
+  unread part of each chunk and keep writes and cancellation live when
+  the receive buffer is full.
 
 ### 4. Start the runtime and connect one source
 
