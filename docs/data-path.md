@@ -3,6 +3,18 @@
 The shape of the path is in `ARCHITECTURE.md`. This chapter is the size of the
 buffer, how long the bytes wait in it, and what asks for a frame.
 
+## Loopback test
+
+The session test connects a TCP client to a local peer. One Tokio thread
+drives both directions of each connection. Each socket has a pair of
+`ByteSwap` buffers. The reader waits for space and reads at most that many
+bytes. It calls `Line::notify` to wake the current owner. The writer waits
+for data and keeps the same write future across reads. Detaching the wire
+aborts both directions. The task result belongs to that connection alone.
+
+Only the test binary uses this source. The session, screen and script keep
+their blocking or nonblocking calls as before.
+
 ## Read buffer
 
 `Settings.read_buffer` (kibibytes) is the size of the filled buffer.

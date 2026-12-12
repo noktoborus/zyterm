@@ -149,6 +149,8 @@ ignored = ["arboard"]
 winresource.workspace = true
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["rt", "net", "io-util", "macros"] }
+zyt-bytes = { workspace = true, features = ["tokio"] }
 egui_kittest = { workspace = true, features = ["eframe"] }
 portable-pty.workspace = true
 serde_yaml_ng.workspace = true

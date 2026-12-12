@@ -579,3 +579,6 @@ mod slow_tests;
 
 #[cfg(test)]
 pub(crate) mod transfer_tests;
+
+#[cfg(test)]
+mod tokio_tests;

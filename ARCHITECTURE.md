@@ -39,7 +39,7 @@ zyterm (binary: eframe, rust-i18n, dark-light, egui-file-dialog,
 ├── zyt-files     trash + mime_guess
 ├── zyt-config    directories + serde_yaml_ng
 ├── zyt-tmux      memchr: the protocol of tmux control mode
-└── zyt-bytes     std only: the buffer of payload between two threads
+└── zyt-bytes     payload buffer, optional Tokio waits
 ```
 
 No library crate depends on another, except `zyt-term-egui`, which renders
@@ -62,6 +62,10 @@ transfer         one per file task
 theme watcher    waits for the desktop colour change signal
 exit             one, on the way out: lets go of the session
 ```
+
+The loopback test in `src/session/tokio_tests.rs` starts one Tokio worker
+on first use. The application starts no Tokio worker. See
+[the data path](docs/data-path.md) for the boundary.
 
 The screen thread owns the terminal; nothing else touches it. It waits in one
 place (`screen::wake`) for the bytes of the source and the commands of the
