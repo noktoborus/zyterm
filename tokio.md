@@ -98,9 +98,8 @@ the same byte, latency, cancellation and shutdown checks.
 
 See [PTY and serial I/O](tokio-pty-serial.md) for open migration questions.
 
-Keep the client probe, host checks, remote process lifetime and menu in
-`container-exec.md`. A future client needs tests for actual connect
-cancellation, partial writes across resize, late replies and disconnect.
-Drain final output and report status once. Use typed errors and both
-locales. Keep the exit bound and the cleanup in `process-shutdown.md`.
+See [container exec](container-exec.md) for the remaining host checks.
+Check cancellation during connect, partial writes across resize, late
+replies and disconnect under load.
+Keep the exit bound and the cleanup in `process-shutdown.md`.
 Keep Lua protocol decisions in `telnet-client.md` and `telnet-server.md`.
