@@ -21,11 +21,17 @@ Keep two `ByteSwap` buffers per source. Only control events go through channels.
 
 ### 1. Measure the current paths
 
+[Linux session baseline](tokio/baseline.md) · [Replay](tokio/replay.md)
+
+The probe covers the session through the screen snapshot and window
+cleanup. Direct idle wake counts remain open. Linux here exposes only
+a proxy through voluntary switches.
+
 - [ ] Record thread count, idle wakeups, CPU time, peak memory, throughput
   and key-to-echo latency. Include the median and the 99th percentile.
-- [ ] Run an idle console, a flood, a slow line and a script that takes
+- [x] Run an idle console, a flood, a slow line and a script that takes
   the line. Record the build, buffer sizes and workload for repeat runs.
-- [ ] Time disconnect and window close with a full input buffer and a
+- [x] Time disconnect and window close with a full input buffer and a
   stalled writer. Keep the window exit bound in `src/exit.rs`.
 
 ### 2. Check the first async client
