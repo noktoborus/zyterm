@@ -67,7 +67,20 @@ pub fn items(app: &App) -> Vec<MenuItem> {
         app.memory(key).and_then(|memory| memory.last_connected)
     });
 
-    entries.iter().map(|entry| item(app, entry)).collect()
+    let mut items: Vec<_> = entries
+        .iter()
+        .map(|entry| item(app, entry))
+        .chain(app.containers.entries().map(|target| {
+            MenuItem::new(target.key(), &target.name)
+                .detail(target.engine)
+                .search(target.engine)
+                .choosable(true)
+        }))
+        .collect();
+    if items.is_empty() {
+        items.push(MenuItem::new("sources.refresh", t!("exec.empty")));
+    }
+    items
 }
 
 /// The source an entry of the menu is about, whichever of the two levels it is

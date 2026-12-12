@@ -1,6 +1,26 @@
 # Sources
 
-A source is a serial port or a console. Both are addressed by a `SourceKey`:
+## Container discovery
+
+The source menu lists running containers after the saved sources.
+It scans on open and on each source refresh. The two engines answer
+independently. Each has at most one pending scan. Closing the menu
+cancels the scans. A failed scan clears only that engine's entries.
+
+| Engine | Linux socket | Windows pipe |
+| --- | --- | --- |
+| Docker | `/var/run/docker.sock` | `docker_engine` |
+| Podman | `$XDG_RUNTIME_DIR/podman/podman.sock`, or `/run/podman/podman.sock` when the variable is unset | `podman-machine-default` |
+
+Bollard negotiates the API version with each engine. A selection keeps
+the client and the container ID. Both profiles use `{command}`. The
+form opens empty and the command stays out of the saved answers.
+A failed start returns to the list. A lost reply never triggers a retry.
+Closing a session drops the stream. The engine owns the process.
+
+## Saved sources
+
+A serial port or a console has a `SourceKey`:
 
 ```
 SourceKey ─┬─ Console(ConsoleId)     identity, survives renaming

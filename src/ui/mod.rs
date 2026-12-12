@@ -28,7 +28,7 @@ mod transfer;
 pub mod visuals;
 pub mod widgets;
 #[cfg(test)]
-mod window_tests;
+pub(crate) mod window_tests;
 
 use crate::app::{App, MainView};
 use rust_i18n::t;

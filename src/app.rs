@@ -196,21 +196,18 @@ impl LostSource {
     }
 }
 
-/// The window that asks for the values a console needs before it is opened.
-///
-/// A console whose command line or directory asks for a value nothing answers
-/// would start with a hole in it — `ssh @board` — so the window is put in front
-/// of the connection instead of after it. What is typed is kept in a file of
-/// its own, per source, and comes back the next time the same connection is
-/// picked; it never reaches the settings of that source, which are what
-/// somebody decided about the console rather than what they answered on the
-/// way in.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Source waiting for answers before it opens.
+pub enum AskSource {
+    /// A saved console profile.
+    Console(ConsoleId),
+    /// A running container selected by ID.
+    Container(crate::containers::Target),
+}
+
+/// Values to fill in before opening a source.
 pub struct Ask {
-    /// Console to open once the values are given.
-    pub console: ConsoleId,
-    /// Key of that console, which is what the answers are kept under.
-    pub key: SourceKey,
+    /// Destination of the command.
+    pub source: AskSource,
     /// One name and what has been typed for it, in the order they are asked.
     pub values: Vec<(String, String)>,
     /// True until the first field has been given the keyboard, which happens
@@ -451,6 +448,8 @@ pub struct App {
     source_menu_wanted: bool,
     /// True while the menu standing is the menu of the sources.
     source_menu: bool,
+    /// Containers visible in the source menu.
+    pub containers: crate::containers::Discovery,
     /// When the sources were last listed, while that menu stands.
     sources_listed: Option<Instant>,
     /// True while the session had a source, to notice the moment it loses one.
@@ -656,6 +655,7 @@ impl App {
             shown: false,
             source_menu_wanted: false,
             source_menu: false,
+            containers: Default::default(),
             sources_listed: None,
             had_source: false,
             hidden_ports: 0,
@@ -3437,6 +3437,21 @@ impl App {
             self.apply_title(context);
         }
 
+        if let Some((started, code)) = self.session.container_end() {
+            let message = match code {
+                Some(code) => t!("exec.exit", code = code).to_string(),
+                None if started => t!("exec.lost").to_string(),
+                None => t!("exec.failed").to_string(),
+            };
+            self.notice(message.clone());
+            self.session.disconnect();
+            self.had_source = false;
+            if !started {
+                self.open_source_menu();
+                self.menu.notice(message);
+            }
+            context.request_repaint();
+        }
         if self.session.console_id().is_some()
             && (self.session.ended || !self.session.console_running())
         {
@@ -3879,6 +3894,7 @@ impl App {
     /// a device that is there and cannot be opened is not a device that is
     /// missing.
     pub fn open_source_menu(&mut self) {
+        self.containers.close();
         self.refresh_sources();
         let items = crate::ui::connect::items(self);
         if let Err(error) = self.menu.open(items) {
@@ -3890,7 +3906,7 @@ impl App {
                 .notice(t!("ports.hidden", count = self.hidden_ports));
         }
         self.source_menu = true;
-        self.sources_listed = Some(Instant::now());
+        self.sources_listed = None;
     }
 
     /// Lists the sources again while their menu stands, once a second.
@@ -3906,24 +3922,32 @@ impl App {
         }
         if !self.menu.is_open() {
             self.source_menu = false;
+            self.containers.close();
             self.sources_listed = None;
             return;
         }
 
-        let listed = self.sources_listed.unwrap_or_else(std::time::Instant::now);
-        let left = SOURCES_INTERVAL.saturating_sub(listed.elapsed());
-        if !left.is_zero() {
+        let changed = self.containers.update();
+        let left = self.sources_listed.map_or(Duration::ZERO, |listed| {
+            SOURCES_INTERVAL.saturating_sub(listed.elapsed())
+        });
+        if left.is_zero() {
+            self.containers.refresh(context);
+            if self.sources_listed.is_some() {
+                self.refresh_sources();
+            }
+            self.sources_listed = Some(Instant::now());
+            context.request_repaint_after(SOURCES_INTERVAL);
+        } else {
             context.request_repaint_after(left);
-            return;
+            if !changed {
+                return;
+            }
         }
-
-        self.refresh_sources();
         let items = crate::ui::connect::items(self);
         if let Err(error) = self.menu.refill(items) {
             log::debug!("source menu: {error}");
         }
-        self.sources_listed = Some(Instant::now());
-        context.request_repaint_after(SOURCES_INTERVAL);
     }
 
     /// Reads the consoles, what is remembered about the ports and the ports of

@@ -22,7 +22,7 @@
 //! back to the list of the sources with nothing connected: a question waved
 //! away must not leave the window with nothing to open.
 
-use crate::app::{App, Ask};
+use crate::app::{App, Ask, AskSource};
 use crate::consoles::ConsoleId;
 use crate::ui::access::Named;
 use rust_i18n::t;
@@ -51,11 +51,22 @@ pub fn wanted(app: &App, console: ConsoleId) -> Option<Ask> {
     }
 
     Some(Ask {
-        console,
-        key,
+        source: AskSource::Console(console),
         values,
         opening: true,
     })
+}
+
+/// Both engines use the same command template.
+pub fn container(target: crate::containers::Target) -> Ask {
+    Ask {
+        source: AskSource::Container(target),
+        values: crate::sources::variable_names("{command}")
+            .into_iter()
+            .map(|name| (name, String::new()))
+            .collect(),
+        opening: true,
+    }
 }
 
 /// The names this console wants answering, each with what was answered last
@@ -106,7 +117,13 @@ pub fn draw(app: &mut App, context: &egui::Context) {
     let mut connect = None;
     let base = egui::Id::unique("ask");
 
-    egui::Window::new(t!("ask.title", console = app.console_shown(ask.console)))
+    let title = match &ask.source {
+        AskSource::Console(id) => app.console_shown(*id),
+        AskSource::Container(target) => format!("{} / {}", target.engine, target.name),
+    };
+    let saved = matches!(ask.source, AskSource::Console(_));
+    let mut command = None;
+    egui::Window::new(t!("ask.title", console = title))
         .id(base)
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .order(egui::Order::Foreground)
@@ -151,7 +168,11 @@ pub fn draw(app: &mut App, context: &egui::Context) {
                 });
 
             ui.separator();
-            let (pressed, id) = buttons(ui);
+            if !saved {
+                command = shlex::split(&ask.values[0].1)
+                    .filter(|args| args.first().is_some_and(|s| !s.is_empty()));
+            }
+            let (pressed, id) = buttons(ui, saved, saved || command.is_some());
             connect = Some(id);
             if pressed.is_some() {
                 act = pressed;
@@ -170,18 +191,31 @@ pub fn draw(app: &mut App, context: &egui::Context) {
         return;
     }
 
-    match act {
-        Some(Act::Connect) => {
-            keep(app, &ask);
-            let outcome = app.connect_console(ask.console);
+    match (act, &ask.source, command) {
+        (Some(act), AskSource::Console(id), _) => {
+            let key = crate::sources::SourceKey::Console(*id);
+            keep(app, &ask, &key);
+            match act {
+                Act::Connect => {
+                    let outcome = app.connect_console(*id);
+                    app.report(outcome);
+                }
+                Act::Settings => {
+                    app.open_connection_settings();
+                    app.settings_source = Some(key);
+                }
+            }
+        }
+        (Some(Act::Connect), AskSource::Container(target), Some(command)) => {
+            let outcome = app
+                .session
+                .connect_container(target.clone(), command, context.clone());
+            app.apply_terminal_theme();
+            app.apply_osc_settings();
+            app.show_view(crate::app::MainView::Terminal);
             app.report(outcome);
         }
-        Some(Act::Settings) => {
-            keep(app, &ask);
-            app.open_connection_settings();
-            app.settings_source = Some(ask.key.clone());
-        }
-        None => app.ui.ask = Some(ask),
+        _ => app.ui.ask = Some(ask),
     }
 }
 
@@ -215,17 +249,17 @@ fn footer_width(ui: &egui::Ui) -> f32 {
 /// The one that connects is answered as well, so the caller has its identifier:
 /// the last field hands the keyboard to it, and a button that holds the
 /// keyboard is pressed by `Enter`.
-fn buttons(ui: &mut egui::Ui) -> (Option<Act>, egui::Id) {
+fn buttons(ui: &mut egui::Ui, saved: bool, ready: bool) -> (Option<Act>, egui::Id) {
     let mut act = None;
     let mut id = None;
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let response = ui.button(t!("ask.connect"));
+            let response = ui.add_enabled(ready, egui::Button::new(t!("ask.connect")));
             id = Some(response.id);
             if response.clicked() {
                 act = Some(Act::Connect);
             }
-            if ui.button(t!("ask.settings")).clicked() {
+            if saved && ui.button(t!("ask.settings")).clicked() {
                 act = Some(Act::Settings);
             }
         });
@@ -258,14 +292,14 @@ fn next_focus(
 
 /// Writes down what was typed, so the next time this connection is picked the
 /// window comes up with it already in the fields.
-fn keep(app: &mut App, ask: &Ask) {
+fn keep(app: &mut App, ask: &Ask, key: &crate::sources::SourceKey) {
     let values = ask
         .values
         .iter()
         .filter(|(_, value)| !value.is_empty())
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
-    app.keep_answers(&ask.key, values);
+    app.keep_answers(key, values);
 }
 
 #[cfg(test)]
@@ -358,8 +392,7 @@ mod tests {
         let connect = Some(egui::Id::unique("connect"));
         let board = ConsoleId::new();
         let mut ask = Ask {
-            console: board,
-            key: crate::sources::SourceKey::Console(board),
+            source: AskSource::Console(board),
             values: Vec::new(),
             opening: true,
         };

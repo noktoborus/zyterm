@@ -1,10 +1,10 @@
-# subsystems: screen (src/screen), window (src/app.rs, src/session), scripts (zyt-script, src/scripts.rs), source (zyt-serial, zyt-pty)
+# subsystems: screen (src/screen), window (src/app.rs, src/session), scripts (zyt-script, src/scripts.rs), source (zyt-serial, zyt-pty, src/containers.rs)
 # Now: the code as it is.
 title The screen: to_screen, the cache of the state and the page of the window
 lanes Source | Screen | Channels | Script | Window
 
-node drv outside 0 | Port or pty | Thread of the source: driver, rx, tx.
-node rx buffer 0 | rx | The read buffer of the source, with a limit: full, the port is not read.
+node drv outside 0 | Source I/O | Serial port, PTY or container exec on Tokio.
+node rx buffer 0 | rx | A full read buffer stops the reader.
 node tx buffer 0 | tx | The write queue of the source.
 node screen group 1 | Thread of the screen | One per window; waits on Wake, IDLE 250 ms.
 node term terminal 1 in=screen | Terminal | Its one owner; feed.

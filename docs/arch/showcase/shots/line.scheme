@@ -1,9 +1,9 @@
-# subsystems: source (zyt-serial, zyt-pty), the line (src/), screen (src/screen), scripts (zyt-script, src/scripts.rs)
+# subsystems: source (zyt-serial, zyt-pty, src/containers.rs), the line (src/), screen (src/screen), scripts (zyt-script, src/scripts.rs)
 # Now: the code as it is (src/line.rs).
 title The line: one owner, one API for the screen and a script
-lanes Thread of the port | Source | Line (src/) | Thread of the screen | Thread of the script
+lanes I/O worker | Source | Line (src/) | Thread of the screen | Thread of the script
 
-node drv outside 0 | Driver | A port or a pty.
+node drv outside 0 | Driver | A serial port, a PTY or a container exec stream.
 node rx buffer 1 | rx | The read buffer, with a limit.
 node tx buffer 1 | tx | The write queue.
 node notify code 1 | Notify | A function src/ gives the source; called after a push into rx.

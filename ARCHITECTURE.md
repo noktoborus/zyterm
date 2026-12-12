@@ -8,7 +8,7 @@ where each subject is written down. The chapters are in `docs/`.
 | `docs/data-path.md` | read buffer, frames and idle cost |
 | `docs/ports.md` | port state machine, what this side drives on a line |
 | `docs/terminal.md` | emulation, rendering, fonts, themes |
-| `docs/sources.md` | ports and consoles, what is remembered, command history |
+| `docs/sources.md` | containers, ports and consoles, what is remembered, command history |
 | `docs/ui.md` | main area, selection, the menu, settings, the debug window, what a screen reader reads |
 | `docs/signals.md` | the plate of the times and the plate of the signals |
 | `docs/transfer.md` | file transfer, the panel of what runs, files |
@@ -66,7 +66,7 @@ exit             one, on the way out: lets go of the session
 ```
 
 The GUI and CLI use the same runtime design. Each process starts its
-worker on the first script I/O wait, timer or child process. The worker
+worker on the first container scan, script I/O wait, timer or child process. The worker
 drives sockets, child pipes and exit notifications. It lives until process
 exit. Tokio can use extra threads for blocking system calls. Each script
 owns its processes and sockets. See [the data path](docs/data-path.md).

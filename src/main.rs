@@ -14,6 +14,7 @@ mod caret;
 mod commands;
 mod config;
 mod consoles;
+mod containers;
 mod error;
 mod exit;
 mod fonts;

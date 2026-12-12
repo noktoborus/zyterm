@@ -78,6 +78,19 @@ pub fn draw(app: &mut App, context: &egui::Context) {
         app.open_source_menu();
         return;
     }
+    if id == "sources.refresh" {
+        app.open_source_menu();
+        return;
+    }
+    if id.starts_with("exec:") {
+        app.ui.ask = app
+            .containers
+            .entries()
+            .find(|target| target.key() == id)
+            .cloned()
+            .map(crate::ui::ask::container);
+        return;
+    }
     if id.starts_with(crate::ui::connect::SOURCE) {
         match crate::ui::connect::source_of(&id) {
             Some(source) => app.open_source(source),

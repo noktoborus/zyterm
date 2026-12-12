@@ -4,6 +4,7 @@
 use super::{ConnectionState, Session, Source, Told};
 use crate::consoles::{Console, ConsoleId};
 use crate::error::{AppError, Result};
+use crate::screen::Wire;
 use crate::screen::{ScreenCommand, TmuxCommand};
 use rust_i18n::t;
 use std::sync::Arc;
@@ -68,6 +69,46 @@ impl Session {
         self.apply_read_buffer();
         self.note_source();
         Ok(())
+    }
+
+    /// Run a command on the selected engine and container ID.
+    pub fn connect_container(
+        &mut self,
+        target: crate::containers::Target,
+        cmd: Vec<String>,
+        ctx: egui::Context,
+    ) -> Result<()> {
+        self.disconnect();
+        self.reset_terminal()?;
+        let shown = format!("{} / {}", target.engine, target.name);
+        let session = Arc::new(crate::containers::Exec::start(
+            target,
+            cmd,
+            (self.area.0 as u16, self.area.1 as u16),
+            self.read_buffer.unwrap_or(0),
+            self.link.notify(),
+            ctx,
+        )?);
+        self.link.attach(Some(session.clone()));
+        self.send(ScreenCommand::Wire {
+            wire: Some(self.link.screen()),
+            lossy: false,
+        });
+        self.source = Source::Container { session, shown };
+        self.note_source();
+        Ok(())
+    }
+
+    /// Take the exit status once the screen has drained the stream.
+    pub fn container_end(&self) -> Option<(bool, Option<i64>)> {
+        let Source::Container { session, .. } = &self.source else {
+            return None;
+        };
+        let result = session.end()?;
+        if let Err(error) = &result {
+            log::warn!("container exec: {error}")
+        }
+        Some((session.started(), result.ok().flatten()))
     }
 
     /// Starts a local console.
@@ -145,6 +186,7 @@ impl Session {
             Source::Serial { path, .. } => {
                 format!("source: serial {path} {}", self.params.summary())
             }
+            Source::Container { shown, .. } => format!("source: container {shown}"),
             Source::Console { shown, .. } => format!("source: console {shown}"),
         };
         let (columns, rows) = self.area;
@@ -213,7 +255,7 @@ impl Session {
     /// console named after something else.
     pub fn console_shown(&self) -> Option<&str> {
         match &self.source {
-            Source::Console { shown, .. } => Some(shown),
+            Source::Container { shown, .. } | Source::Console { shown, .. } => Some(shown),
             _ => None,
         }
     }
@@ -228,6 +270,13 @@ impl Session {
     pub fn state(&self) -> ConnectionState {
         match &self.source {
             Source::None => ConnectionState::Idle,
+            Source::Container { session, .. } => {
+                if session.started() {
+                    ConnectionState::Connected
+                } else {
+                    ConnectionState::Opening
+                }
+            }
             Source::Console { session, .. } => {
                 if session.is_running() {
                     ConnectionState::Connected
@@ -310,6 +359,7 @@ impl Session {
     pub fn set_read_hold(&mut self, held: bool) -> Result<()> {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.set_read_hold(held)?,
+            Source::Container { session, .. } => session.hold(held),
             Source::Console { session, .. } => session.set_read_hold(held),
             Source::None => return Err(AppError::NotConnected),
         }
@@ -410,7 +460,7 @@ impl Session {
     ) -> zyt_serial::LineScale {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.history(count, out),
-            Source::Console { .. } => {
+            Source::Container { .. } | Source::Console { .. } => {
                 self.console_history.newest_into(count, out);
                 self.console_history.scale()
             }
@@ -453,7 +503,10 @@ impl Session {
     /// an hour costs one pass over it rather than one step per millisecond of the
     /// hour.
     pub(super) fn sample_console(&mut self) {
-        if !matches!(self.source, Source::Console { .. }) {
+        if !matches!(
+            self.source,
+            Source::Container { .. } | Source::Console { .. }
+        ) {
             return;
         }
 
@@ -528,7 +581,9 @@ impl Session {
         }
         self.cell_told = self.cell_size();
         let (columns, rows) = self.area;
-        if let Source::Console { session, .. } = &self.source {
+        if let Source::Container { session, .. } = &self.source {
+            session.resize(columns as u16, rows as u16)
+        } else if let Source::Console { session, .. } = &self.source {
             let _ = session.resize(columns as u16, rows as u16, self.cell_told);
         }
     }
@@ -565,6 +620,7 @@ impl Session {
     pub fn pending_output(&self) -> usize {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.status().pending_output,
+            Source::Container { session, .. } => session.pending_output(),
             Source::Console { session, .. } => session.pending_output(),
             Source::None => 0,
         }
@@ -593,6 +649,7 @@ impl Session {
         let bytes = self.read_buffer.unwrap_or(0);
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.set_read_buffer(bytes),
+            Source::Container { session, .. } => session.limit(bytes),
             Source::Console { session, .. } => session.set_read_buffer(bytes),
             Source::None => {}
         }
@@ -603,6 +660,7 @@ impl Session {
     pub fn waiting_to_be_read(&self) -> (usize, bool) {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.read_buffer(),
+            Source::Container { session, .. } => session.buffer(),
             Source::Console { session, .. } => session.read_buffer(),
             Source::None => (0, false),
         }

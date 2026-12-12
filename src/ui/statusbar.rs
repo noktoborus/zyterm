@@ -918,7 +918,7 @@ fn session_kind(app: &mut App, ui: &mut egui::Ui) {
         return;
     }
 
-    let console = app.session.console_id().is_some();
+    let console = app.session.console_shown().is_some();
     let trusted = app.session_is_trusted();
     let icon = if trusted {
         icons::TRUSTED

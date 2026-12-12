@@ -13,6 +13,15 @@ events. A script can wait for both before taking the buffered bytes.
 An attached program has one thread to call the host, since writing a
 terminal or a diagnostic can block. Its pipe tasks share the I/O worker.
 
+## Container I/O
+
+The shared Tokio worker drives each upgraded exec stream. Two `ByteSwap`
+buffers connect it to the line. HOLD and a full read buffer stop the
+reader. It keeps the rest of the current chunk until space returns.
+Writes and resizes continue. A resize in flight keeps only the latest
+pending grid. At EOF the worker asks the engine for the exit status.
+The window waits for the line to take the final bytes before disconnecting.
+
 ## Loopback test
 
 The session test connects a TCP client to a local peer. One Tokio thread

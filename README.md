@@ -1,6 +1,6 @@
 # ZYTerm
 
-GUI terminal for serial consoles and the local shell. Linux and Windows.
+GUI terminal for serial ports, local shells and running containers. Linux and Windows.
 
 ## Goals
 
@@ -51,6 +51,16 @@ device names it. Unplugging releases the handle at once, so the kernel can give
 a device that comes back its old number.
 The loss and the return of a device are each a desktop notification.
 
+### A container
+
+Open the source menu and choose a running Docker or Podman container.
+The engine appears beside the name. The same form as for SSH asks for
+`command` each time. Enter a program and its arguments, such as
+`/bin/sh` or `python -i`. Quotes group arguments. The command runs directly
+inside the container with a TTY. The window reports its exit code.
+
+See [local endpoints](docs/sources.md#container-discovery).
+
 ### A console
 
 | | |
@@ -94,17 +104,17 @@ written to the line at all.
 keep up. A selection standing on the page asks for the same thing without being
 asked: a page that moves under a selection cannot be picked out, so what arrives
 waits until the selection goes and then reaches the page in the order it came.
-Where the bytes gather instead is what the source is, and the hint says which of
-the three:
+Where the bytes wait depends on the source.
 
 | source | where they gather | what the device is told |
 | --- | --- | --- |
 | a port with flow control | the driver | to wait: `RTS` on the plate falls for exactly as long |
 | a port without it | what the driver cannot hold is lost | nothing |
+| a container | the stream of this command | nothing. Other sessions keep running |
 | a console | the pipe of its pseudo terminal | nothing; its program waits at its next write |
 
-A console has no lines, so its own `HOLD` stands beside the button of the
-statistics and nothing else.
+Consoles and containers have no modem lines. Their `HOLD` button sits beside
+the statistics button.
 
 ### The plate of the signals
 

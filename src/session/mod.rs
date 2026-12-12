@@ -71,6 +71,13 @@ pub enum Source {
         /// Path the user selected.
         path: String,
     },
+    /// An interactive command in a running container.
+    Container {
+        /// Stream of the command.
+        session: Arc<crate::containers::Exec>,
+        /// Engine and container name.
+        shown: String,
+    },
     /// A local console.
     Console {
         /// Session of the console.

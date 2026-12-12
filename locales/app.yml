@@ -2101,3 +2101,16 @@ settings.forms_reset_done:
 error.forms.read:
   en: The directory of the answered forms cannot be read
   ru: Не удалось прочитать каталог ответов на формы
+
+exec.exit:
+  en: "Command exited with code %{code}"
+  ru: "Команда завершилась с кодом %{code}"
+exec.failed:
+  en: Could not start the command in the container
+  ru: Не удалось запустить команду в контейнере
+exec.lost:
+  en: Lost the connection to the container
+  ru: Соединение с контейнером потеряно
+exec.empty:
+  en: No sources found. Scan again
+  ru: Нет доступных источников. Обновить
