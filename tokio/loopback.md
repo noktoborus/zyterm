@@ -2,11 +2,12 @@
 
 [Plan](../tokio.md) · [Buffer comparison](buffers.md) · [Console baseline](baseline.md)
 
-## Decision
+## Decision at `9b2a2a1`
 
 Keep the serial, PTY and script workers. Their calls can block. Running
 one of those calls on the shared thread would stop the other connections.
-Keep Tokio in the test binary until a production source needs it.
+This version used Tokio only in tests. [Script I/O](script-io.md) later
+introduced a production worker and replaced the test runtime.
 
 ## Test
 

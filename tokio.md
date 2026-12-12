@@ -1,9 +1,8 @@
 # Tokio for asynchronous I/O
 
-The session tests at `9b2a2a1` use a local TCP peer. Keep the application synchronous
-until it has an async source. Keep the public interface of the screen
-and the line synchronous. The production client and its menu are deferred
-to `container-exec.md`.
+The GUI and CLI start one Tokio worker on demand. Lua, the screen and
+the device drivers keep their threads. See [script I/O](tokio/script-io.md)
+for the cost of the worker and the effect on idle scripts.
 
 ## Boundaries
 
@@ -12,8 +11,8 @@ to `container-exec.md`.
 | Window | Start and stop a source. Read status without waiting. |
 | Screen | Keep the terminal, tmux and the current wake mechanism. |
 | Line | Keep the single owner, counters, journal and script handover. |
-| Tokio | Wait for network I/O, output to send, buffer space and cancellation. |
-| Existing workers | Keep serial drivers, blocking PTY calls, process waits and Lua on their threads. |
+| Tokio | Drive script sockets, pipes, process exit, timers and cancellation. |
+| Existing workers | Keep serial drivers, blocking PTY calls, Lua and blocking host calls on their threads. |
 
 Use the existing `Wire` in `src/screen/wire.rs` and `Line` in `src/line.rs`.
 Keep two `ByteSwap` buffers per source. Only control events go through channels.
@@ -56,7 +55,7 @@ a proxy through voluntary switches.
 
 ### 4. Exercise a shared runtime
 
-- [x] Start a single current-thread runtime lazily in the test binary.
+- [x] Test a lazy current-thread runtime at `9b2a2a1`.
   Race two first requests. Keep the runtime off the window thread.
 - [x] Use `Wire` and `Line`. Stall one peer while another exchanges bytes.
   Test a script lease, EOF, pending writes, source replacement, cancellation,
@@ -66,23 +65,35 @@ a proxy through voluntary switches.
 ### 5. Decide how far to migrate
 
 - [x] Repeat the [Linux measurements](tokio/loopback.md) on the same host.
-  Keep the existing workers. No measurement supports moving a blocking
-  call onto the shared thread.
+  Keep blocking host and device calls off the shared thread.
 - [ ] Repeat on native Windows. Record build time, binary size, throughput,
   CPU time, memory, wakeups, key latency and shutdown under pressure.
 - [x] Count Linux descriptors after each of 20 runtime shutdowns.
 - [ ] Repeat the handle check on native Windows.
 
-### Deferred production work
+### 6. Share the worker in production
 
-Follow `container-exec.md` for the client probe, four host checks, remote
-process lifetime and menu tests. Keep them separate from the loopback test.
-When the first production source lands, start the worker on first use,
-including discovery. Test actual connect cancellation, partial writes
-across resize, late replies and disconnect. Drain final output and report
-status once. Use typed errors and both locales. Keep the exit bound and
-the cleanup in `process-shutdown.md`. Remove any unused runtime.
+The shared worker landed in `f60aad5`. The console transfer fix in
+`4115b57` sends EOF so the receiver can drain its input.
 
+- [x] Use the same lazy runtime for the session test, script sockets,
+  child pipes, exit status, background jobs and timers. Keep ByteSwap.
+- [x] Remove socket registration per wait, periodic CLI checks and
+  timed reads of the line. Wake on input, close or cancellation.
+- [x] Test exit with unread output, blocked input, repeated listener
+  readiness, cancellation and transfer through a real PTY.
+- [x] Compare [script I/O on Linux](tokio/script-io.md) after the cursor fix (`52a7805`).
+
+The production worker lasts for the process lifetime. Each script closes
+its own sockets and stops its child groups. The loopback transport remains
+a session test. The next device migration needs a measured benefit and
+the same byte, latency, cancellation and shutdown checks.
+
+### Other plans
+
+Keep the client probe, host checks, remote process lifetime and menu in
+`container-exec.md`. A future client needs tests for actual connect
+cancellation, partial writes across resize, late replies and disconnect.
+Drain final output and report status once. Use typed errors and both
+locales. Keep the exit bound and the cleanup in `process-shutdown.md`.
 Keep Lua protocol decisions in `telnet-client.md` and `telnet-server.md`.
-Move an existing worker only after its replacement passes the same byte,
-latency, cancellation and shutdown tests. Remove the old path in that change.
