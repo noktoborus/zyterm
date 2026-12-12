@@ -5,6 +5,26 @@ in `AGENTS.md`.
 
 Each tool is a command on PATH, of the version this file names.
 
+## Development shell
+
+On x86-64 Linux, run `nix develop`. The shell provides Rustup and uses its
+active toolchain. With a fresh Rustup installation, run these once:
+
+```sh
+rustup default stable
+rustup component add clippy rustfmt
+rustup target add x86_64-pc-windows-gnu
+cargo install --locked rustloc --version 0.29.0
+```
+
+| task | command |
+| --- | --- |
+| Cross-compile the console exit tests with MinGW-w64 | `cargo test -p zyt-pty --test windows_exit --target x86_64-pc-windows-gnu --no-run` |
+| Run them on Windows | `cargo test -p zyt-pty --test windows_exit` |
+
+Wine 11.0 rejects the `--inheritcursor` option that its console host receives
+when `portable-pty` asks to inherit the cursor. Check the output on Windows.
+
 ## Reading code
 
 Read a summary first. Open a file only when the summary does not answer.
