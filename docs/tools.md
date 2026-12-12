@@ -12,7 +12,7 @@ active toolchain. With a fresh Rustup installation, run these once:
 
 ```sh
 rustup default stable
-rustup component add clippy rustfmt
+rustup component add clippy rustfmt llvm-tools-preview
 rustup target add x86_64-pc-windows-gnu
 cargo install --locked rustloc --version 0.29.0
 ```
@@ -48,8 +48,8 @@ Read a summary first. Open a file only when the summary does not answer.
 | how many lines, per crate | `size` | rustloc |
 | how the lines changed since a commit | `size <rev>` | rustloc |
 | the largest files | `files [n]` | rustloc |
-| code that is copied | `clones [tokens]` | PMD CPD, Rust and Lua |
-| what the tests run | `cover [n]` | cargo-llvm-cov |
+| code that is copied | `clones [tokens]` | PMD 7.30.0 CPD, Rust and Lua |
+| what the tests run | `cover [n]` | cargo-llvm-cov 0.9.4 |
 | dependencies that no code uses | `deps` | cargo-shear |
 
 A function that no test runs is one of two things:
