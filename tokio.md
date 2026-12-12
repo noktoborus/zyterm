@@ -69,6 +69,8 @@ a proxy through voluntary switches.
 - [ ] Repeat on native Windows. Record build time, binary size, throughput,
   CPU time, memory, wakeups, key latency and shutdown under pressure.
 - [x] Count Linux descriptors after each of 20 runtime shutdowns.
+- [x] Measure [Windows handles under Wine](tokio/wine-handles.md) for
+  runtime shutdown, sessions, script sockets and child processes.
 - [ ] Repeat the handle check on native Windows.
 
 ### 6. Share the worker in production
