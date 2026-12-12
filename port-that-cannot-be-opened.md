@@ -1,7 +1,9 @@
 # A port that cannot be opened
 
 Put off on 2026-11-13 by the user's word. Seen: a port that cannot be opened
-fills the desktop with notifications. By the code a refusal is said once
+can flood the desktop with notifications and freeze ZYTerm. Check that the
+window stays responsive while the port is unavailable. The code reports a
+refusal once
 (`Supervisor::try_open` says a failure until the next one differs, and
 `App::report` drops the text said last), so what floods is not known yet: a
 journal of messages (`docs/journal.md`) of such a run says it.
