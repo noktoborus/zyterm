@@ -34,28 +34,9 @@ Keep two `ByteSwap` buffers per source. Only control events go through channels.
   tests with a local test server. Keep the suite independent of engine
   sockets and running containers.
 
-#### Manual checks on hosts with Docker or Podman
-
-The direct API probe passed on Linux with both engines at API v1.44.
-It did not use `bollard`. Run the following checks by hand with `bollard`
-for each pair below. Record the engine version and result for each run.
-
-- [ ] Linux, Docker Engine over a Unix socket.
-- [ ] Linux, Podman over its Docker-compatible Unix socket.
-- [ ] Windows, Docker Desktop over a named pipe.
-- [ ] Windows, Podman Machine over a named pipe.
-
-#### Steps for each manual run
-
-- [ ] Use a local Unix socket or Windows named pipe. Check the selected
-  engine before starting a command. Do not silently switch engines.
-- [ ] List containers, start an interactive exec with a TTY, resize it,
-  send Ctrl+Z then Q in raw mode, drain the last output and read the exit
-  code. Expect bytes `1a 51` in order. Repeat with a missing socket,
-  denied access and a container that stops during the run.
-- [ ] Check that the client can stop reading when the buffer fills.
-  Measure read-ahead and memory. If the client buffers without a bound,
-  resolve that before connecting it to the window.
+- [ ] Use the client probe in `container-exec.md` before connecting the
+  source to the window. Keep the four host checks separate from the
+  automated suite. Record any untested platform as pending.
 
 ### 3. Let async tasks wait on ByteSwap
 
@@ -75,11 +56,14 @@ for each pair below. Record the engine version and result for each run.
   the bytes already read. Account for any unread part of a client chunk.
   A full receive buffer must still allow writes and cancellation.
 
-### 4. Connect one source
+### 4. Start the runtime and connect one source
 
 - [ ] Let the binary own one lazy runtime per process. Start with one
   worker running a current-thread runtime. Drive it for its full lifetime.
   Start it on the first container request, including discovery.
+- [ ] Test two simultaneous requests at first use. Check that they share
+  one runtime. Stall one connection and verify that the other can still
+  read, write and stop. Keep blocking calls off the runtime thread.
 - [ ] Put transport code behind `Wire`. Use the source notification to
   wake the current line owner. Keep errors typed and user text in both
   locales. Keep the runtime out of the window event loop.
@@ -94,6 +78,9 @@ for each pair below. Record the engine version and result for each run.
 - [ ] Test rapid source changes, stale replies, pending writes, script
   handover and window close. Check that tasks and handles return to the
   idle count. Keep the existing process cleanup in `process-shutdown.md`.
+- [ ] Integrate the menu after the connection works through `Wire`.
+  Run the window checks in `container-exec.md`. Update the thread table
+  in `ARCHITECTURE.md` and the data path in `docs/data-path.md` with the code.
 
 ### 5. Decide how far to migrate
 
