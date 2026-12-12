@@ -1,8 +1,8 @@
 # Tokio for asynchronous I/O
 
 Proposal. Add Tokio with the first source that needs it. Keep the public
-interface of the screen and the line synchronous. The first candidate is
-an interactive command in a running Docker or Podman container.
+interface of the screen and the line synchronous. The first source is
+container exec. See `container-exec.md` for its scope and menu checks.
 
 ## Boundaries
 
@@ -79,7 +79,7 @@ for each pair below. Record the engine version and result for each run.
 
 - [ ] Let the binary own one lazy runtime per process. Start with one
   worker running a current-thread runtime. Drive it for its full lifetime.
-  A serial-only or PTY-only window should start no Tokio worker.
+  Start it on the first container request, including discovery.
 - [ ] Put transport code behind `Wire`. Use the source notification to
   wake the current line owner. Keep errors typed and user text in both
   locales. Keep the runtime out of the window event loop.
