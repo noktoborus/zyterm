@@ -75,7 +75,8 @@ impl Pipe {
 
 #[derive(Default)]
 struct Input {
-    left: Vec<u8>,
+    bytes: Vec<u8>,
+    start: usize,
     spare: Vec<u8>,
 }
 
@@ -87,35 +88,38 @@ impl Input {
         timeout: Duration,
         line: bool,
         count: Option<usize>,
-    ) -> mlua::Result<Vec<u8>> {
+    ) -> mlua::Result<&[u8]> {
         let ready = context.wait(Some(timeout), async {
+            let mut scanned = 0;
             loop {
-                let length = if line {
-                    self.left.iter().position(|b| *b == b'\n').map(|at| at + 1)
-                } else {
-                    count.or_else(|| (!self.left.is_empty()).then_some(self.left.len()))
-                };
-                if let Some(n) = length
-                    && self.left.len() >= n
-                {
-                    break n;
+                let left = &self.bytes[self.start..];
+                if line {
+                    if let Some(at) = left[scanned..].iter().position(|b| *b == b'\n') {
+                        break scanned + at + 1;
+                    }
+                    scanned = left.len();
+                } else if let Some(n) = count {
+                    if left.len() >= n {
+                        break n;
+                    }
+                } else if !left.is_empty() {
+                    break left.len();
                 }
                 if !pipe.next(&mut self.spare).await {
-                    break self.left.len();
+                    break left.len();
                 }
-                if self.left.is_empty() {
-                    std::mem::swap(&mut self.left, &mut self.spare);
+                if left.is_empty() {
+                    std::mem::swap(&mut self.bytes, &mut self.spare);
                 } else {
-                    self.left.append(&mut self.spare);
+                    self.bytes.drain(..self.start);
+                    self.bytes.append(&mut self.spare);
                 }
+                self.start = 0;
             }
         })?;
-        let n = ready.unwrap_or(if line { 0 } else { self.left.len() });
-        Ok(if n == self.left.len() {
-            std::mem::take(&mut self.left)
-        } else {
-            self.left.drain(..n).collect()
-        })
+        let start = self.start;
+        self.start += ready.unwrap_or(if line { 0 } else { self.bytes.len() - start });
+        Ok(&self.bytes[start..self.start])
     }
 }
 
@@ -231,7 +235,7 @@ impl UserData for Spawned {
                     true,
                     None,
                 )?;
-                Ok((!bytes.is_empty()).then(|| text_of(&bytes)))
+                Ok((!bytes.is_empty()).then(|| text_of(bytes)))
             });
         }
         methods.add_method("wait", |_, this, timeout: Option<u64>| {

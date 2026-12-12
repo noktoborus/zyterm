@@ -8,6 +8,11 @@ return {
         assert(status == 0 and out == data)
         status = zyt.proc.run{ command = "sleep", args = { "10" }, input = data, timeout = 100 }
         assert(status == nil)
+        local chunks = zyt.proc.spawn{ line = "printf 'abcdefgh\nijk'" }
+        assert(chunks:wait(1000) == 0)
+        assert(chunks:read(3) == "abc" and chunks:read(2) == "de")
+        assert(chunks:read_line() == "fgh" and chunks:read(5) == "ijk")
+        assert(chunks:read() == nil)
         local program = zyt.proc.spawn{ command = "sh", args = { "-c", "read one; echo \"got $one\"; echo bad 1>&2" } }
         program:write("hello\n")
         program:close_stdin()
