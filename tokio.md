@@ -1,8 +1,9 @@
 # Tokio for asynchronous I/O
 
-Proposal. Add Tokio with the first source that needs it. Keep the public
-interface of the screen and the line synchronous. The first source is
-container exec. See `container-exec.md` for its scope and menu checks.
+The session tests at `9b2a2a1` use a local TCP peer. Keep the application synchronous
+until it has an async source. Keep the public interface of the screen
+and the line synchronous. The production client and its menu are deferred
+to `container-exec.md`.
 
 ## Boundaries
 
@@ -34,15 +35,10 @@ a proxy through voluntary switches.
 - [x] Time disconnect and window close with a full input buffer and a
   stalled writer. Keep the window exit bound in `src/exit.rs`.
 
-### 2. Check the first async client
+### 2. Check async I/O
 
-- [ ] In the development container, build the client and run automated
-  tests with a local test server. Keep the suite independent of engine
-  sockets and running containers.
-
-- [ ] Use the client probe in `container-exec.md` before connecting the
-  source to the window. Keep the four host checks separate from the
-  automated suite. Record any untested platform as pending.
+- [x] Run a client against a local test server in the development
+  container. See [the loopback test](tokio/loopback.md).
 
 ### 3. Let async tasks wait on ByteSwap
 
@@ -54,44 +50,39 @@ a proxy through voluntary switches.
   shutdown and a full receive buffer with output pending (`63b60f2`).
 - [x] Check a chunk split across reads and a smaller limit during a read
   at the buffer boundary (`63b60f2`).
-- [ ] In the first async source, limit reads to free space, retain the
-  unread part of each chunk and keep writes and cancellation live when
-  the receive buffer is full.
+- [x] Limit socket reads to free space. Leave the tail in the socket.
+  Keep writes and cancellation live while the input buffer is full.
+- [x] Compare [ByteSwap and Tokio streams](tokio/buffers.md).
 
-### 4. Start the runtime and connect one source
+### 4. Exercise a shared runtime
 
-- [ ] Let the binary own one lazy runtime per process. Start with one
-  worker running a current-thread runtime. Drive it for its full lifetime.
-  Start it on the first container request, including discovery.
-- [ ] Test two simultaneous requests at first use. Check that they share
-  one runtime. Stall one connection and verify that the other can still
-  read, write and stop. Keep blocking calls off the runtime thread.
-- [ ] Put transport code behind `Wire`. Use the source notification to
-  wake the current line owner. Keep errors typed and user text in both
-  locales. Keep the runtime out of the window event loop.
-- [ ] Give each connection its own cancellation signal. Cancel a pending
-  connection or read on disconnect. Keep the offset of a partial write
-  across resize and other events. Never replay a prefix or send pending
-  bytes to a replacement source.
-- [ ] On normal exit, drain the last output and report status once. On
-  disconnect, stop local tasks and release the stream. Check what happens
-  to the remote exec separately. Closing a stream does not guarantee
-  the remote process has exited. Never stop the whole container.
-- [ ] Test rapid source changes, stale replies, pending writes, script
-  handover and window close. Check that tasks and handles return to the
-  idle count. Keep the existing process cleanup in `process-shutdown.md`.
-- [ ] Integrate the menu after the connection works through `Wire`.
-  Run the window checks in `container-exec.md`. Update the thread table
-  in `ARCHITECTURE.md` and the data path in `docs/data-path.md` with the code.
+- [x] Start a single current-thread runtime lazily in the test binary.
+  Race two first requests. Keep the runtime off the window thread.
+- [x] Use `Wire` and `Line`. Stall one peer while another exchanges bytes.
+  Test a script lease, EOF, pending writes, source replacement, cancellation,
+  session shutdown and task counts. See [scope and limits](tokio/loopback.md).
+- [x] Document the test boundary in the architecture and data path.
 
 ### 5. Decide how far to migrate
 
-- [ ] Repeat step 1 on Linux and Windows. Compare the same workloads on
-  the same host. Record build time and binary size as well. Keep the
-  synchronous path if async adds cost without a measured benefit.
-- [ ] Assess network I/O. Keep the Lua protocol
-  decisions in `telnet-client.md` and `telnet-server.md`. A Tokio source
-  does not require the async Lua API deferred in `threads.md`.
-- [ ] Move an existing worker only after its replacement passes the same
-  byte, latency, cancellation and shutdown tests. Remove the old path in
-  that change. If the first client is dropped, remove unused runtime code.
+- [x] Repeat the [Linux measurements](tokio/loopback.md) on the same host.
+  Keep the existing workers. No measurement supports moving a blocking
+  call onto the shared thread.
+- [ ] Repeat on native Windows. Record build time, binary size, throughput,
+  CPU time, memory, wakeups, key latency and shutdown under pressure.
+- [x] Count Linux descriptors after each of 20 runtime shutdowns.
+- [ ] Repeat the handle check on native Windows.
+
+### Deferred production work
+
+Follow `container-exec.md` for the client probe, four host checks, remote
+process lifetime and menu tests. Keep them separate from the loopback test.
+When the first production source lands, start the worker on first use,
+including discovery. Test actual connect cancellation, partial writes
+across resize, late replies and disconnect. Drain final output and report
+status once. Use typed errors and both locales. Keep the exit bound and
+the cleanup in `process-shutdown.md`. Remove any unused runtime.
+
+Keep Lua protocol decisions in `telnet-client.md` and `telnet-server.md`.
+Move an existing worker only after its replacement passes the same byte,
+latency, cancellation and shutdown tests. Remove the old path in that change.
