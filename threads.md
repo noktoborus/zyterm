@@ -15,6 +15,5 @@ Moved out of the order of work on 2026-10-22, by the user's word.
   60 to 74 ms, a sixel of 1600 × 1200 16 ms. They wait for a case.
 - A hung port: the session leaves a worker stuck in the driver and opens the
   port in a new one (`PortSupervisor::spawn_shared`); it needs the guard.
-- To check: `close()` after `tcflush(TCOFLUSH)` on a USB adapter; `kill` of
-  the group of a ConPTY program and the job object of a script on Windows;
-  the cost of a snapshot of a large window.
+- To check: `close()` after `tcflush(TCOFLUSH)` on a USB adapter and the
+  cost of a snapshot of a large window.
