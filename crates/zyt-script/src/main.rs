@@ -352,7 +352,7 @@ fn start(arguments: &Arguments, library: &Library, roots: &[PathBuf]) -> zyt_scr
         zyt_script::Talking {
             line,
             prompt,
-            cancel: cancel.clone(),
+            cancel,
         },
     );
 
@@ -360,18 +360,15 @@ fn start(arguments: &Arguments, library: &Library, roots: &[PathBuf]) -> zyt_scr
     let deadline = Instant::now() + Duration::from_secs(*timeout);
     let stop_at = cancel_after.map(|after| Instant::now() + Duration::from_millis(after));
 
-    while !run.tick() {
-        if let Some(stop_at) = stop_at
-            && Instant::now() >= stop_at
-            && !cancel.asked()
-        {
-            run.cancel();
-        }
-        if Instant::now() >= deadline {
-            log::warn!("the script {} was forced to end: --timeout", entry.id);
-            run.force();
-        }
-        std::thread::sleep(Duration::from_millis(10));
+    if let Some(stop) = stop_at
+        && stop < deadline
+        && !run.wait(stop.saturating_duration_since(Instant::now()))
+    {
+        run.cancel();
+    }
+    if !run.wait(deadline.saturating_duration_since(Instant::now())) {
+        log::warn!("the script {} was forced to end: --timeout", entry.id);
+        run.force();
     }
 
     if let Some(error) = run.take_failure() {

@@ -53,15 +53,8 @@ fn one_wait_takes_a_timer_the_line_a_client_and_room_to_write() {
     until_said(&said, "[writable]");
     until_said(&said, "[long]");
 
-    let started = Instant::now();
     run.cancel();
-    while !run.tick() {
-        assert!(
-            started.elapsed() < Duration::from_secs(2),
-            "the Cancel let it go"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    assert!(run.wait(Duration::from_secs(2)), "cancel wakes the wait");
     assert_eq!(run.outcome(), Some(Outcome::Cancelled));
     assert!(!said.echo().contains("[no "), "{}", said.echo());
 }

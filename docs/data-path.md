@@ -3,6 +3,16 @@
 The shape of the path is in `ARCHITECTURE.md`. This chapter is the size of the
 buffer, how long the bytes wait in it, and what asks for a frame.
 
+## Script I/O
+
+The Lua thread waits on the shared runtime. The line signals input and
+close through Tokio `Notify`. A waiter subscribes before checking the
+buffer and the open flag. The screen keeps its own wake mechanism.
+Each output pipe feeds a `ByteSwap`. Child exit and pipe EOF are separate
+events. A script can wait for both before taking the buffered bytes.
+An attached program has one thread to call the host, since writing a
+terminal or a diagnostic can block. Its pipe tasks share the I/O worker.
+
 ## Loopback test
 
 The session test connects a TCP client to a local peer. One Tokio thread
@@ -12,8 +22,7 @@ bytes. It calls `Line::notify` to wake the current owner. The writer waits
 for data and keeps the same write future across reads. Detaching the wire
 aborts both directions. The task result belongs to that connection alone.
 
-Only the test binary uses this source. The session, screen and script keep
-their blocking or nonblocking calls as before.
+Only the test binary uses this source. It shares the script runtime.
 
 ## Read buffer
 

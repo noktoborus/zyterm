@@ -284,13 +284,9 @@ pub fn against(
 
 /// Walks a run to its end, or says it never ended.
 pub fn finish(run: &mut ScriptRun, how_long: Duration) -> Outcome {
-    let deadline = Instant::now() + how_long;
-    while !run.tick() {
-        if Instant::now() >= deadline {
-            run.cancel();
-            panic!("the script never ended");
-        }
-        std::thread::sleep(Duration::from_millis(5));
+    if !run.wait(how_long) {
+        run.cancel();
+        panic!("the script never ended");
     }
     run.outcome().expect("it says how it ended")
 }
@@ -391,4 +387,53 @@ pub fn failure(run: &ScriptRun) -> String {
     run.take_failure()
         .map(|error| error.to_string())
         .unwrap_or_default()
+}
+
+/// Stops a transfer and checks the shell after the script closes its line.
+/// The PTY still delivers replies through the input notification.
+pub fn stopped_midway(device: &Path, run: Run, answers: &[(&str, Value)]) {
+    let line = console_shell_in(Some(device));
+    let said = Said::answering(answers);
+    let mut running = run
+        .start(line.clone(), said.clone(), Cancel::new())
+        .expect("the script loads");
+
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !said
+        .progress
+        .lock()
+        .expect("it is not held")
+        .iter()
+        .any(|progress| matches!(progress, Progress::Share(share) if *share > 0))
+    {
+        assert!(Instant::now() < deadline, "the transfer never moved");
+        assert!(!running.tick(), "it ended before it was stopped");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    running.cancel();
+    assert_eq!(
+        finish(&mut running, Duration::from_secs(30)),
+        Outcome::Cancelled
+    );
+
+    std::thread::sleep(Duration::from_secs(1));
+    let mut spare = Vec::new();
+    line.read(&mut spare);
+    line.write(b"\recho al''ive\r");
+    let mut heard = Vec::new();
+    zyt_script::runtime().unwrap().block_on(async {
+        tokio::time::timeout(Duration::from_secs(20), async {
+            while !String::from_utf8_lossy(&heard).contains("alive") {
+                let reply = line.incoming().notified();
+                line.read(&mut spare);
+                if spare.is_empty() {
+                    reply.await;
+                } else {
+                    heard.extend_from_slice(&spare);
+                }
+            }
+        })
+        .await
+        .expect("the shell came back");
+    });
 }

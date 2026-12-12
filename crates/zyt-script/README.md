@@ -64,8 +64,12 @@ Everything is under one global, `zyt`.
 
 `zyt.proc.spawn` and `attach_to_line` are what a transfer profile used to be:
 the script may read and write the pipes itself, or hand the program to the line
-and let four threads move whole chunks, so the bytes of a file never become Lua
+and let the bridge move whole chunks, so the bytes of a file never become Lua
 strings.
+
+`zyt.proc.run` applies one timeout to input, output and exit. It stops
+the child on timeout and returns a nil status with the buffered output.
+A timed wait on a handle leaves the program running.
 
 A dialog is described and not drawn: `FieldKind` carries one line of text, text
 of several lines, a switch, one of several, one picked from a menu, any number
@@ -116,18 +120,17 @@ An error raised in `on` ends the transfer the way one raised in `decide` does.
 `address` then names. `accept(ms)` answers with a connection or with nothing
 when nobody connected in time; `read(ms)` answers with the bytes, with nothing
 when nothing came, or with `nil, "closed"` once the far end left; `write`
-answers `true`, or `nil, "closed"`. Every wait is in slices and answers the ask
-to stop. A port that cannot be listened on raises `Net`.
+answers `true`, or `nil, "closed"`. Cancellation wakes a pending wait. A port that cannot be listened on raises `Net`.
 
 `zyt.wait{ line = true, sockets = { port, client }, writable = { client },
 timeout = ms }` waits until the device said something, a socket has something
 to read — a port, somebody to accept — or room to write, or the time is up,
 and answers a table: `ready.line`, `ready[socket]`, `ready.writable[socket]`,
-`ready.timeout`. The sockets are waited for by the multiplexer of the system
-(`polling`); the line wakes the wait itself (`Line::set_wake`), and a line that
-cannot is looked at between two slices. A closed socket is ready at once. With
-no `timeout` it waits until something is ready or the run is asked to stop. A
-multiplexer that fails raises `Wait`.
+`ready.timeout`. Tokio watches each socket for its lifetime. A listener
+keeps the first ready connection until `accept` takes it. The host calls
+`Line::incoming().notify_waiters()` after queuing input or closing the line.
+`Line::read` takes available bytes at once. A closed socket is ready at once.
+Without a timeout the wait ends on readiness or cancellation.
 
 ### Where a run stands
 
@@ -186,17 +189,14 @@ is one closed with nothing picked.
 - Nothing here draws, and nothing here reads a configuration file. The
   application implements `Line` and `Prompt`; `Progress` is this crate's own
   type and what a bar or a taskbar makes of it is not its business.
-- Every call of `Line` and `Prompt` is made from the thread the script runs on.
-  An implementation that draws hands the work to the thread that draws and
-  waits; `Prompt::ask` blocking is the point of it.
+- Lua runs on its own thread. An attached child has one thread for the
+  line and notices. Blocking host calls stay off the shared Tokio worker.
 - The script never opens the port. It writes into a buffer and the application
   moves it, which is what keeps one short lock per portion on the data path.
-- Nothing a script can call starts a process outside `ProcessRegistry`: that is
-  what makes "stop everything it started" a fact rather than a habit. On unix
-  each child is a process group and the group is killed; a thread of its own
-  reaps the child, so the call waits for nothing. On Windows they are
-  assigned to a job object, which holds a child that detached itself and kills
-  what is left when its handle closes.
+- `ProcessRegistry` tracks programs with pipes. On Unix they run in process
+  groups. On Windows they belong to the script's job object. `JobRunner`
+  tracks background jobs with log files. Each child has one Tokio task
+  that collects its exit status. Stopping a script signals both lists.
 - Nothing a script can call opens a socket outside the list of its sockets,
   and the end of the run closes what is left in it — after `cleanup`, so a
   script may still say goodbye, or at once when the run is given up on. A

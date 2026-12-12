@@ -1,15 +1,11 @@
 //! What a script is given: the line, and the one it is talking to.
 //!
-//! Both traits are implemented by whoever runs the script, and every call of
-//! them is made from the thread the script runs on. An implementation that
-//! draws therefore hands the work to the thread that draws and waits for the
-//! answer: [`Prompt::ask`] blocking is the whole point of it, because a script
-//! asking a question has nothing to do until it is answered.
+//! Lua calls the host on the script thread. An attached child also
+//! uses the line and posts notices from its bridge thread.
 
 use crate::form::{Form, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::time::Duration;
 
 /// The colour a notice is printed in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -230,18 +226,13 @@ pub struct PortLines {
 
 /// The line of the session, as a script sees it.
 ///
-/// The script never opens a port: the application keeps it and moves bytes
-/// between the device and this channel once a frame, which is why writing
-/// answers at once and reading waits with a deadline.
+/// The host moves bytes between the device and the script.
 pub trait Line: Send + Sync {
     /// Queues bytes for the device.
     fn write(&self, bytes: &[u8]);
 
     /// Takes whatever the device said into `into`, which is cleared first.
-    ///
-    /// It waits up to `timeout` for the first byte and answers with nothing
-    /// when none came.
-    fn read(&self, into: &mut Vec<u8>, timeout: Duration);
+    fn read(&self, into: &mut Vec<u8>);
 
     /// How many bytes have been queued for the device and not yet left it.
     fn pending_output(&self) -> usize;
@@ -295,10 +286,24 @@ pub trait Line: Send + Sync {
     /// doing nothing.
     fn close(&self) {}
 
-    /// What to call when the device says something, while a wait of the
-    /// script stands (`zyt.wait`); nothing takes it away. A line that cannot
-    /// call it leaves the wait to find the bytes at its next slice.
-    fn set_wake(&self, _wake: Option<std::sync::Arc<dyn Fn() + Send + Sync>>) {}
+    /// Signals incoming bytes or closure. A line with no input never rings.
+    fn incoming(&self) -> &tokio::sync::Notify {
+        static SILENT: tokio::sync::Notify = tokio::sync::Notify::const_new();
+        &SILENT
+    }
+}
+
+impl dyn Line + '_ {
+    /// Waits until the line has bytes or closes.
+    pub async fn readable(&self) {
+        loop {
+            let wake = self.incoming().notified();
+            if self.waiting() > 0 || !self.is_open() {
+                return;
+            }
+            wake.await;
+        }
+    }
 }
 
 /// The one the script is talking to.

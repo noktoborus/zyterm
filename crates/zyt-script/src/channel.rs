@@ -12,9 +12,8 @@
 //! would otherwise arrive in a session that has moved on.
 
 use crate::host::Line;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use zyt_bytes::ByteSwap;
 
 /// How much each direction keeps room for without allocating again.
@@ -28,7 +27,7 @@ pub struct LineChannel {
     open: AtomicBool,
     /// Called when the device said something, while a wait of the script
     /// stands.
-    wake: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    wake: tokio::sync::Notify,
 }
 
 impl std::fmt::Debug for LineChannel {
@@ -48,7 +47,7 @@ impl LineChannel {
             to_line: ByteSwap::with_capacity(CAPACITY),
             pending: AtomicUsize::new(0),
             open: AtomicBool::new(true),
-            wake: Mutex::new(None),
+            wake: tokio::sync::Notify::new(),
         })
     }
 
@@ -56,19 +55,7 @@ impl LineChannel {
     pub fn feed(&self, data: &[u8]) {
         if self.is_open() {
             self.from_line.push(data);
-            self.ring();
-        }
-    }
-
-    /// Wakes a wait of the script, when one stands.
-    fn ring(&self) {
-        let wake = self
-            .wake
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone();
-        if let Some(wake) = wake {
-            wake();
+            self.wake.notify_waiters();
         }
     }
 
@@ -90,9 +77,7 @@ impl LineChannel {
     /// Shuts the gate: what the script does from here reaches nothing.
     pub fn close(&self) {
         self.open.store(false, Ordering::Relaxed);
-        self.from_line.wake();
-        self.to_line.wake();
-        self.ring();
+        self.wake.notify_waiters();
     }
 }
 
@@ -103,12 +88,12 @@ impl Line for LineChannel {
         }
     }
 
-    fn read(&self, into: &mut Vec<u8>, timeout: Duration) {
+    fn read(&self, into: &mut Vec<u8>) {
         if !self.is_open() {
             into.clear();
             return;
         }
-        self.from_line.take_into_wait(into, timeout);
+        self.from_line.take_into(into);
     }
 
     fn pending_output(&self) -> usize {
@@ -127,8 +112,8 @@ impl Line for LineChannel {
         LineChannel::close(self);
     }
 
-    fn set_wake(&self, wake: Option<Arc<dyn Fn() + Send + Sync>>) {
-        *self.wake.lock().unwrap_or_else(|error| error.into_inner()) = wake;
+    fn incoming(&self) -> &tokio::sync::Notify {
+        &self.wake
     }
 }
 
@@ -143,7 +128,7 @@ mod tests {
         channel.feed(b" 4096\r\n");
 
         let mut read = Vec::new();
-        channel.read(&mut read, Duration::from_millis(10));
+        channel.read(&mut read);
         assert_eq!(read, b"### 100 4096\r\n");
     }
 
@@ -151,7 +136,7 @@ mod tests {
     fn a_read_with_nothing_waiting_answers_with_nothing() {
         let channel = LineChannel::new();
         let mut read = vec![b'x'];
-        channel.read(&mut read, Duration::from_millis(5));
+        channel.read(&mut read);
         assert!(read.is_empty(), "the buffer of the caller is cleared");
     }
 
@@ -176,7 +161,7 @@ mod tests {
         assert_eq!(channel.waiting(), 9);
 
         let mut read = Vec::new();
-        channel.read(&mut read, Duration::from_millis(5));
+        channel.read(&mut read);
         assert_eq!(read, b"### 100\r\n", "the look took nothing");
         assert_eq!(channel.waiting(), 0);
     }
@@ -194,7 +179,7 @@ mod tests {
         assert!(out.is_empty(), "nothing the script wrote reaches the line");
 
         let mut read = Vec::new();
-        channel.read(&mut read, Duration::from_millis(5));
+        channel.read(&mut read);
         assert!(read.is_empty(), "nothing of the line reaches the script");
         assert!(!channel.is_open());
     }

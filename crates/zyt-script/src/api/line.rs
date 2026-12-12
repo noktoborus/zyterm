@@ -6,12 +6,7 @@ use mlua::{Lua, Table};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// How long one wait inside a longer one lasts.
-///
-/// A read waits in slices rather than in one go, because the buffer it waits
-/// on knows nothing of the ask to stop: between two slices the flag is read,
-/// and that is what makes a script waiting on a silent device answer the
-/// button at once.
+/// The driver has no notification for an empty output queue.
 const SLICE: Duration = Duration::from_millis(50);
 
 /// Builds the table.
@@ -72,7 +67,12 @@ pub(crate) fn table(lua: &Lua, context: &Arc<Context>) -> mlua::Result<Table> {
         lua.create_function({
             let context = context.clone();
             move |lua, timeout: Option<u64>| {
-                let read = wait(&context, timeout.unwrap_or(0))?;
+                let mut read = Vec::new();
+                read_into(
+                    &context,
+                    &mut read,
+                    Duration::from_millis(timeout.unwrap_or(0)),
+                )?;
                 if read.is_empty() {
                     return Ok(mlua::Value::Nil);
                 }
@@ -132,7 +132,10 @@ pub(crate) fn table(lua: &Lua, context: &Arc<Context>) -> mlua::Result<Table> {
                     if Instant::now() >= deadline {
                         return Ok(false);
                     }
-                    context.cancel.sleep(SLICE).map_err(external)?;
+                    context
+                        .cancel
+                        .sleep(SLICE.min(deadline.saturating_duration_since(Instant::now())))
+                        .map_err(external)?;
                 }
                 Ok(true)
             }
@@ -157,26 +160,21 @@ fn open(context: &Arc<Context>) -> mlua::Result<()> {
     Ok(())
 }
 
-/// Reads for as long as it is given, in slices, and answers with what came.
-///
-/// A timeout of nothing is one slice: a script that polls the line in a loop
-/// of its own asks for what is there.
-fn wait(context: &Arc<Context>, timeout: u64) -> mlua::Result<Vec<u8>> {
-    let deadline = Instant::now() + Duration::from_millis(timeout);
-    let mut read = Vec::new();
-
-    loop {
-        context.check()?;
-        if !context.line.is_open() {
-            return Err(external(ScriptError::LineClosed));
-        }
-
-        let left = deadline.saturating_duration_since(Instant::now());
-        context.line.read(&mut read, SLICE.min(left.max(SLICE)));
-        if !read.is_empty() || Instant::now() >= deadline {
-            return Ok(read);
-        }
+/// Waits for input, a close or cancellation.
+pub(super) fn read_into(
+    context: &Context,
+    read: &mut Vec<u8>,
+    timeout: Duration,
+) -> mlua::Result<()> {
+    if !timeout.is_zero() && context.line.waiting() == 0 {
+        context.wait(Some(timeout), context.line.readable())?;
     }
+    context.check()?;
+    if !context.line.is_open() {
+        return Err(external(ScriptError::LineClosed));
+    }
+    context.line.read(read);
+    Ok(())
 }
 
 /// Types a command line the way a person would.

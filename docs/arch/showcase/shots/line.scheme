@@ -12,7 +12,7 @@ node lease0 buffer 2 | Lease of the screen | read_into, write, pending_output.
 node lease1 buffer 2 | Lease of a run | The same calls.
 node swake buffer 3 | Wake of the screen | Rung by the line, the window, to_screen.
 node screen code 3 | Turn of the screen | Reads, feeds the terminal, writes keys and answers.
-node kwake buffer 4 | Wake of the script | The same type of Wake.
+node kwake buffer 4 | Wake of the script | Tokio Notify for input and close.
 node script code 4 | Script | Line::read, zyt.line.write, zyt.wait.
 
 view Now / no script | The screen owns the line; Notify rings the owner.

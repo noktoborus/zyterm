@@ -28,7 +28,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 /// The three the script talks to: the line, the one asking, and the ask to
 /// stop.
@@ -139,7 +138,7 @@ struct Nothing;
 impl Line for Nothing {
     fn write(&self, _: &[u8]) {}
 
-    fn read(&self, into: &mut Vec<u8>, _: Duration) {
+    fn read(&self, into: &mut Vec<u8>) {
         into.clear();
     }
 
@@ -196,9 +195,6 @@ impl Engine {
             processes: Arc::new(Mutex::new(ProcessRegistry::new()?)),
             jobs: Arc::new(Mutex::new(JobRunner::new())),
             sockets: Arc::new(Mutex::new(SocketRegistry::new())),
-            poller: Arc::new(
-                polling::Poller::new().map_err(|source| ScriptError::Wait { source })?,
-            ),
             tidying: AtomicBool::new(false),
         });
         api::install(&lua, &context)?;

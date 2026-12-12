@@ -1,28 +1,54 @@
-//! Every process one script started, and how they are all stopped.
-//!
-//! A script that was cancelled must not leave a program on the line. Nothing
-//! it can call starts a process on its own — the calls this crate installs are
-//! the only way — so every child is in this list, and stopping the run walks
-//! it. The group of each child is signalled rather than the child alone,
-//! because a line that went through a shell has the shell as its child and the
-//! program as the shell's.
+//! Each child has one waiter. Stopping a script signals the whole process
+//! group and leaves the waiter responsible for collecting the exit status.
 
 use crate::error::{Result, ScriptError};
 use crate::jobobject::JobGroup;
-use crate::process::{kill_group, spawn_thread, stop_group};
+use crate::process::{kill_group, stop_group};
+use crate::runtime;
 use std::collections::BTreeMap;
-use std::process::Child;
-use std::sync::{Arc, Mutex};
+use std::process::ExitStatus;
+use std::sync::Arc;
+use tokio::process::Child;
+use tokio::sync::{oneshot, watch};
 
 /// Number of a process of this script, handed out in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProcId(pub u64);
 
-/// One child and what is needed to stop it.
+pub(crate) type Status = watch::Receiver<Option<std::io::Result<ExitStatus>>>;
+
 #[derive(Debug)]
-struct Entry {
-    child: Arc<Mutex<Child>>,
-    pid: u32,
+pub(crate) struct Tracked {
+    pub pid: u32,
+    pub status: Status,
+    stop: oneshot::Sender<()>,
+}
+
+impl Tracked {
+    pub fn new(mut child: Child, notify: Option<Arc<dyn Fn() + Send + Sync>>) -> Result<Self> {
+        let pid = child.id().ok_or(ScriptError::Finished)?;
+        let (stop, stopped) = oneshot::channel();
+        let (done, status) = watch::channel(None);
+        runtime()?.spawn(async move {
+            let result = tokio::select! {
+                status = child.wait() => status,
+                _ = stopped => match child.start_kill() {
+                    Ok(()) => child.wait().await,
+                    Err(error) => child.try_wait().and_then(|status| status.ok_or(error)),
+                },
+            };
+            done.send_replace(Some(result));
+            if let Some(notify) = notify {
+                notify();
+            }
+        });
+        Ok(Self { pid, status, stop })
+    }
+
+    pub fn terminate(self) {
+        kill_group(self.pid);
+        let _ = self.stop.send(());
+    }
 }
 
 /// The processes of one script.
@@ -30,7 +56,7 @@ struct Entry {
 pub struct ProcessRegistry {
     next: u64,
     group: JobGroup,
-    children: BTreeMap<ProcId, Entry>,
+    children: BTreeMap<ProcId, Tracked>,
 }
 
 impl ProcessRegistry {
@@ -43,56 +69,54 @@ impl ProcessRegistry {
         })
     }
 
-    /// Takes a child into the list and answers with its number and handle.
-    ///
-    /// The handle is shared: the caller reads and writes its pipes, and this
-    /// list stops it, and neither waits for the other.
-    pub fn adopt(&mut self, child: Child) -> Result<(ProcId, Arc<Mutex<Child>>)> {
-        self.group.adopt(&child)?;
-
-        let id = ProcId(self.next.max(1));
-        self.next = id.0 + 1;
-        let pid = child.id();
-        let child = Arc::new(Mutex::new(child));
-        self.children.insert(
-            id,
-            Entry {
-                child: child.clone(),
-                pid,
-            },
-        );
-        Ok((id, child))
+    /// Takes a freshly spawned child after the caller has taken its pipes.
+    pub fn adopt(&mut self, mut child: Child) -> Result<(ProcId, Status)> {
+        if let Err(error) = self.group.adopt(&child) {
+            if let Some(pid) = child.id() {
+                kill_group(pid);
+            }
+            let _ = child.start_kill();
+            return Err(error);
+        }
+        let entry = Tracked::new(child, None)?;
+        let id = ProcId(self.next);
+        self.next += 1;
+        let status = entry.status.clone();
+        self.children.insert(id, entry);
+        Ok((id, status))
     }
 
-    /// Stops one of them, and everything it started.
+    /// Stops one program and its group, then waits for its exit.
     pub fn kill(&mut self, id: ProcId) -> Result<()> {
-        let Some(entry) = self.children.remove(&id) else {
+        let Some(mut entry) = self.children.remove(&id) else {
             return Ok(());
         };
-        stop(&entry)
+        stop_group(entry.pid);
+        let _ = entry.stop.send(());
+        runtime()?
+            .block_on(entry.status.changed())
+            .map_err(|_| ScriptError::Finished)?;
+        if let Some(Err(error)) = &*entry.status.borrow() {
+            return Err(ScriptError::Kill {
+                source: std::io::Error::new(error.kind(), error.to_string()),
+            });
+        }
+        Ok(())
     }
 
-    /// Kills every one of them and what they started, and waits for none.
-    ///
-    /// This is the way a run is let go of, so no program is given the time to
-    /// leave by itself. A thread of its own reaps each of them.
+    /// Kills every process group without waiting on the caller's thread.
     pub fn kill_all(&mut self) {
         for entry in std::mem::take(&mut self.children).into_values() {
-            kill_group(entry.pid);
-            reap_later(entry.child);
+            entry.terminate();
         }
         self.group.terminate();
     }
 
-    /// Takes the ones that ended by themselves off the list and names them.
+    /// Removes completed children and names each one once.
     pub fn reap(&mut self) -> Vec<ProcId> {
         let mut ended = Vec::new();
         self.children.retain(|id, entry| {
-            let gone = entry
-                .child
-                .lock()
-                .map(|mut child| matches!(child.try_wait(), Ok(Some(_))))
-                .unwrap_or(true);
+            let gone = entry.status.borrow().is_some();
             if gone {
                 ended.push(*id);
             }
@@ -101,12 +125,12 @@ impl ProcessRegistry {
         ended
     }
 
-    /// How many are still on the list.
+    /// How many children are registered.
     pub fn len(&self) -> usize {
         self.children.len()
     }
 
-    /// True while nothing of this script is running.
+    /// True if no children are registered.
     pub fn is_empty(&self) -> bool {
         self.children.is_empty()
     }
@@ -116,38 +140,4 @@ impl Drop for ProcessRegistry {
     fn drop(&mut self) {
         self.kill_all();
     }
-}
-
-/// Waits for a killed child in a thread of its own, so it leaves no zombie
-/// and the caller waits for nothing.
-fn reap_later(child: Arc<Mutex<Child>>) {
-    let reaped = child
-        .lock()
-        .map(|mut child| !matches!(child.try_wait(), Ok(None)))
-        .unwrap_or(true);
-    if reaped {
-        return;
-    }
-    let started = spawn_thread("zyt-script-reap", move || {
-        if let Ok(mut child) = child.lock() {
-            let _ = child.wait();
-        }
-    });
-    if let Err(error) = started {
-        log::warn!("a killed process of a script is not reaped: {error}");
-    }
-}
-
-/// Stops one child and everything of its group, then waits for it.
-fn stop(entry: &Entry) -> Result<()> {
-    stop_group(entry.pid);
-
-    let mut child = entry.child.lock().map_err(|_| ScriptError::Finished)?;
-    match child.kill() {
-        Ok(()) => {}
-        Err(source) if source.kind() == std::io::ErrorKind::InvalidInput => {}
-        Err(source) => return Err(ScriptError::Kill { source }),
-    }
-    let _ = child.wait();
-    Ok(())
 }

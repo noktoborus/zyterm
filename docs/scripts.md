@@ -334,11 +334,12 @@ Running ──Cancel──► Asked ──zyt.run.ending()──► Ending ─�
 - A disconnect, another source and the window closing are a Force; a lost
   port stops nothing.
 
-Every process a script starts is in `ProcessRegistry`, in a group of its own on
+Each program started by `zyt.proc.spawn` or `zyt.proc.run` is in `ProcessRegistry`, in a group of its own on
 unix and in a job object on Windows. The group is what reaches the program a
 shell started; the job object is what reaches a program that detached itself,
-which `taskkill /T` does not. Both are walked newest first, and the pipes are
-closed with them, or a reading thread would stay behind on a `read`.
+which `taskkill /T` does not. A Tokio task collects the exit status of each child.
+The script waits for both output pipes to close before returning the result.
+Background jobs write to a file and have their own list in `JobRunner`.
 
 ### Every end is one end
 

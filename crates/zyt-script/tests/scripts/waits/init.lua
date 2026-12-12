@@ -14,7 +14,9 @@ return {
 
         ready = zyt.wait{ line = true, sockets = { port }, timeout = 5000 }
         zyt.term.print(ready[port] and "[client]" or "[no client]")
-        local client = port:accept(0)
+        assert(zyt.wait{ sockets = { port }, timeout = 0 }[port])
+        local client = assert(port:accept(0))
+        assert(port:accept(0) == nil)
 
         ready = zyt.wait{ writable = { client }, timeout = 5000 }
         zyt.term.print(ready.writable[client] and "[writable]" or "[not writable]")

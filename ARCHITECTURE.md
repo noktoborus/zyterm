@@ -35,7 +35,7 @@ zyterm (binary: eframe, rust-i18n, dark-light, egui-file-dialog,
 ├── zyt-term      alacritty_terminal
 ├── zyt-term-egui egui + zyt-term
 ├── zyt-keymux    serde_yaml_ng + nucleo-matcher
-├── zyt-script    mlua + std::process
+├── zyt-script    mlua + Tokio
 ├── zyt-files     trash + mime_guess
 ├── zyt-config    directories + serde_yaml_ng
 ├── zyt-tmux      memchr: the protocol of tmux control mode
@@ -57,15 +57,19 @@ screen           one per window: owns the terminal and tmux, feeds them
 port worker      one per open port: opens, reads, writes, polls modem lines
 pty read/write   one pair per console
 pty wait         Windows only, one per console: waits for exit and closes ConPTY
-script           one per running script, plus one per program it started
+script           one per running Lua script
+zyt-io           one shared Tokio worker, started on demand
+zyt-script-line  one bridge per attached program for blocking host calls
 transfer         one per file task
 theme watcher    waits for the desktop colour change signal
 exit             one, on the way out: lets go of the session
 ```
 
-The loopback test in `src/session/tokio_tests.rs` starts one Tokio worker
-on first use. The application starts no Tokio worker. See
-[the data path](docs/data-path.md) for the boundary.
+The GUI and CLI use the same runtime design. Each process starts its
+worker on the first script I/O wait, timer or child process. The worker
+drives sockets, child pipes and exit notifications. It lives until process
+exit. Tokio can use extra threads for blocking system calls. Each script
+owns its processes and sockets. See [the data path](docs/data-path.md).
 
 The screen thread owns the terminal; nothing else touches it. It waits in one
 place (`screen::wake`) for the bytes of the source and the commands of the

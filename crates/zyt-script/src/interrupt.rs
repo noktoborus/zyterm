@@ -14,9 +14,9 @@
 
 use crate::error::{Result, ScriptError};
 use mlua::{HookTriggers, Lua, VmState};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// How many instructions of the interpreter run between two looks at the flag.
 ///
@@ -30,8 +30,7 @@ const HOOK_EVERY: u32 = 10_000;
 pub struct Cancel {
     asked: AtomicBool,
     hard: AtomicBool,
-    woken: Condvar,
-    sleeping: Mutex<()>,
+    wake_io: tokio::sync::Notify,
 }
 
 impl Cancel {
@@ -43,7 +42,17 @@ impl Cancel {
     /// Asks the script to stop, and wakes it if it is sleeping.
     pub fn ask(&self) {
         self.asked.store(true, Ordering::Release);
-        self.woken.notify_all();
+        self.wake_io.notify_waiters();
+    }
+
+    pub(crate) async fn interrupted(&self, hard_only: bool) {
+        loop {
+            let wake = self.wake_io.notified();
+            if self.is_hard() || (!hard_only && self.asked()) {
+                return;
+            }
+            wake.await;
+        }
     }
 
     /// Asks a second time: the end is forced.
@@ -78,20 +87,12 @@ impl Cancel {
 
     /// Waits out the duration, or less when stopping is asked for meanwhile.
     pub fn sleep(&self, how_long: Duration) -> Result<()> {
-        let deadline = Instant::now() + how_long;
-        let mut guard = self.sleeping.lock().map_err(|_| ScriptError::Cancelled)?;
-        while !self.asked() {
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return Ok(());
+        crate::runtime()?.block_on(async {
+            match tokio::time::timeout(how_long, self.interrupted(false)).await {
+                Ok(()) => Err(ScriptError::Cancelled),
+                Err(_) => Ok(()),
             }
-            let (next, _) = self
-                .woken
-                .wait_timeout(guard, left)
-                .map_err(|_| ScriptError::Cancelled)?;
-            guard = next;
-        }
-        Err(ScriptError::Cancelled)
+        })
     }
 }
 
@@ -124,6 +125,7 @@ pub fn install(lua: &Lua, cancel: &Arc<Cancel>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[test]
     fn a_blocking_call_is_refused_once_stopping_was_asked_for() {

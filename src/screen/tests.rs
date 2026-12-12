@@ -7,12 +7,16 @@ use std::time::{Duration, Instant};
 
 /// A line that hands over what a test put in it and keeps what was written.
 #[derive(Default)]
-struct FakeWire {
-    incoming: Mutex<Vec<u8>>,
-    written: Mutex<Vec<u8>>,
+pub(crate) struct FakeWire {
+    pub(crate) incoming: Mutex<Vec<u8>>,
+    pub(crate) written: Mutex<Vec<u8>>,
 }
 
 impl Wire for FakeWire {
+    fn waiting(&self) -> usize {
+        self.incoming.lock().unwrap().len()
+    }
+
     fn read_into(&self, spare: &mut Vec<u8>) {
         spare.clear();
         spare.append(&mut self.incoming.lock().unwrap());

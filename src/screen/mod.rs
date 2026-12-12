@@ -27,6 +27,8 @@ pub use worker::TmuxLook;
 use board::Board;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
+#[cfg(test)]
+pub(crate) use tests::FakeWire;
 pub use wake::Wake;
 pub use wire::Wire;
 use worker::Screen;

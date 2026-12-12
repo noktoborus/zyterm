@@ -28,7 +28,7 @@ impl JobGroup {
     }
 
     /// Puts a child in the group.
-    pub fn adopt(&self, child: &std::process::Child) -> Result<()> {
+    pub fn adopt(&self, child: &tokio::process::Child) -> Result<()> {
         let _ = child;
         Ok(())
     }
@@ -76,13 +76,12 @@ impl JobGroup {
     }
 
     /// Puts a child in the group, so it is killed with everything else in it.
-    pub fn adopt(&self, child: &std::process::Child) -> Result<()> {
-        use std::os::windows::io::AsRawHandle;
+    pub fn adopt(&self, child: &tokio::process::Child) -> Result<()> {
         use windows::Win32::Foundation::HANDLE;
         use windows::Win32::System::JobObjects::AssignProcessToJobObject;
 
         let job = HANDLE(self.handle as *mut std::ffi::c_void);
-        let process = HANDLE(child.as_raw_handle());
+        let process = HANDLE(child.raw_handle().ok_or(crate::ScriptError::Finished)?);
         unsafe { AssignProcessToJobObject(job, process) }.map_err(|error| {
             crate::ScriptError::Group {
                 source: std::io::Error::other(error),

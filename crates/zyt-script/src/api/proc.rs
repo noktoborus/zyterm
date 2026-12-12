@@ -1,322 +1,282 @@
-//! `zyt.proc`: the programs a script starts, and their pipes.
-//!
-//! This is what a transfer profile used to be. A script starts a program with
-//! pipes on all three channels and may read and write them itself, which is
-//! what makes a protocol scriptable at all; or it hands the program to the
-//! line with [`attach_to_line`], and then the bytes of the file never become
-//! Lua strings — four threads move them, exactly as the gateway of a transfer
-//! program did.
-//!
-//! Nothing here starts a process outside [`ProcessRegistry`]: `os.execute` and
-//! `io.popen` are taken out of the interpreter, so the list of what a script
-//! started is complete and stopping the script stops all of it.
-//!
-//! [`attach_to_line`]: Spawned
-//! [`ProcessRegistry`]: crate::ProcessRegistry
+//! Programs a script starts. The worker drains both pipes while Lua waits
+//! or sends input. The registry owns the lifetime of each process group.
 
 use super::{Context, external};
 use crate::error::ScriptError;
-use crate::host::{Line, NoticeKind, Prompt};
+use crate::host::NoticeKind;
 use crate::interrupt::Cancel;
 use crate::process::{own_group, shell_command, spawn_thread};
-use crate::registry::ProcId;
+use crate::registry::{ProcId, Status};
+use crate::runtime;
 use mlua::{Lua, Table, UserData, UserDataMethods};
-use std::io::{Read, Write};
-use std::process::{ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::process::ChildStdin;
+use tokio::sync::{Mutex, watch};
 use zyt_bytes::ByteSwap;
 
-/// How much of a pipe is read at once.
 const PIPE: usize = 8 * 1024;
 
-/// How long one wait inside a longer one lasts.
-const SLICE: Duration = Duration::from_millis(50);
+/// EOF and buffered bytes are independent. A program can exit before
+/// the last read, and Lua can wait for exit before taking the output.
+#[derive(Clone)]
+struct Pipe {
+    data: Arc<ByteSwap>,
+    eof: watch::Receiver<()>,
+}
 
-/// How long the thread feeding a program waits for something to feed it.
-const FEED_WAIT: Duration = Duration::from_millis(250);
+impl Pipe {
+    fn new(reader: Option<impl AsyncRead + Unpin + Send + 'static>) -> mlua::Result<Self> {
+        let data = ByteSwap::with_capacity(PIPE);
+        let (done, eof) = watch::channel(());
+        if let Some(mut reader) = reader {
+            let buffer = data.clone();
+            runtime().map_err(external)?.spawn(async move {
+                let mut bytes = vec![0; PIPE];
+                loop {
+                    match reader.read(&mut bytes).await {
+                        Ok(0) => break,
+                        Ok(n) => buffer.push(&bytes[..n]),
+                        Err(error) => {
+                            log::warn!("child pipe read failed: {error}");
+                            break;
+                        }
+                    }
+                }
+                drop(done);
+            });
+        }
+        Ok(Self { data, eof })
+    }
 
-/// How often a program is asked whether it is still running.
-const REAP: Duration = Duration::from_millis(20);
+    async fn next(&mut self, spare: &mut Vec<u8>) -> bool {
+        loop {
+            let closed = tokio::select! {
+                _ = self.eof.changed() => true,
+                _ = self.data.wait_for_data() => false,
+            };
+            self.data.take_into(spare);
+            if closed || !spare.is_empty() {
+                return !spare.is_empty();
+            }
+        }
+    }
 
-/// One program a script started.
-pub(crate) struct Spawned {
+    async fn forward(mut self, mut send: impl FnMut(&[u8])) {
+        let mut bytes = Vec::new();
+        while self.next(&mut bytes).await {
+            send(&bytes);
+            tokio::task::yield_now().await;
+        }
+    }
+}
+
+#[derive(Default)]
+struct Input {
+    left: Vec<u8>,
+    spare: Vec<u8>,
+}
+
+impl Input {
+    fn take(
+        &mut self,
+        context: &Context,
+        pipe: &mut Pipe,
+        timeout: Duration,
+        line: bool,
+        count: Option<usize>,
+    ) -> mlua::Result<Vec<u8>> {
+        let ready = context.wait(Some(timeout), async {
+            loop {
+                let length = if line {
+                    self.left.iter().position(|b| *b == b'\n').map(|at| at + 1)
+                } else {
+                    count.or_else(|| (!self.left.is_empty()).then_some(self.left.len()))
+                };
+                if let Some(n) = length
+                    && self.left.len() >= n
+                {
+                    break n;
+                }
+                if !pipe.next(&mut self.spare).await {
+                    break self.left.len();
+                }
+                if self.left.is_empty() {
+                    std::mem::swap(&mut self.left, &mut self.spare);
+                } else {
+                    self.left.append(&mut self.spare);
+                }
+            }
+        })?;
+        let n = ready.unwrap_or(if line { 0 } else { self.left.len() });
+        Ok(if n == self.left.len() {
+            std::mem::take(&mut self.left)
+        } else {
+            self.left.drain(..n).collect()
+        })
+    }
+}
+
+struct Spawned {
     id: ProcId,
     name: String,
     pid: u32,
     stdin: Arc<Mutex<Option<ChildStdin>>>,
-    out: Arc<ByteSwap>,
-    err: Arc<ByteSwap>,
-    out_left: Mutex<Vec<u8>>,
-    err_left: Mutex<Vec<u8>>,
-    code: Arc<Mutex<Option<i32>>>,
-    ended: Arc<AtomicBool>,
-    drained: Arc<AtomicBool>,
-    /// Standard error read to its end, as `drained` says of standard output:
-    /// the program may be gone before its last line of either is read.
-    err_drained: Arc<AtomicBool>,
-    attached: Arc<AtomicBool>,
+    out: Pipe,
+    err: Pipe,
+    stdout: Input,
+    stderr: Input,
+    status: Status,
+    attached: bool,
     context: Arc<Context>,
 }
 
+async fn exit(status: &Status) -> mlua::Result<Option<i32>> {
+    let mut status = status.clone();
+    if status.borrow().is_none() {
+        let _ = status.changed().await;
+    }
+    match &*status.borrow() {
+        Some(Ok(exit)) => Ok(exit.code()),
+        Some(Err(error)) => Err(external(ScriptError::Wait {
+            source: std::io::Error::new(error.kind(), error.to_string()),
+        })),
+        None => Err(external(ScriptError::Finished)),
+    }
+}
+
 impl Spawned {
-    /// True once the program is gone and this pipe has been read to its end.
-    fn pipe_done(&self, pipe: &ByteSwap, drained: &AtomicBool) -> bool {
-        self.ended.load(Ordering::Acquire) && drained.load(Ordering::Acquire) && pipe.is_empty()
+    async fn finish(&self) -> mlua::Result<Option<i32>> {
+        let _ = self.out.eof.clone().changed().await;
+        let _ = self.err.eof.clone().changed().await;
+        exit(&self.status).await
     }
 
-    /// True once the program is gone and both its pipes have been read to
-    /// their end.
-    fn finished(&self) -> bool {
-        self.pipe_done(&self.out, &self.drained) && self.err_drained.load(Ordering::Acquire)
-    }
-
-    /// Waits for the program to be gone and answers with its code.
-    fn wait(&self, timeout: Duration) -> mlua::Result<Option<i32>> {
-        let deadline = Instant::now() + timeout;
-        while !self.finished() {
-            self.context.check()?;
-            if Instant::now() >= deadline {
-                return Ok(None);
-            }
-            let _ = self.context.cancel.sleep(SLICE.min(REAP.max(SLICE)));
-            self.context.check()?;
+    async fn write(&self, bytes: &[u8]) -> mlua::Result<()> {
+        let mut slot = self.stdin.lock().await;
+        let pipe = slot.as_mut().ok_or_else(|| closed(&self.name))?;
+        async {
+            pipe.write_all(bytes).await?;
+            pipe.flush().await
         }
-        Ok(self.code.lock().ok().and_then(|code| *code))
+        .await
+        .map_err(|source| {
+            external(ScriptError::Spawn {
+                command: self.name.clone(),
+                source,
+            })
+        })
     }
 
-    /// Takes what is waiting on one of the pipes.
-    fn take(
-        &self,
-        pipe: &Arc<ByteSwap>,
-        left: &Mutex<Vec<u8>>,
-        drained: &AtomicBool,
-        count: Option<usize>,
-        timeout: Duration,
-    ) -> mlua::Result<Vec<u8>> {
-        let deadline = Instant::now() + timeout;
-        let mut spare = Vec::new();
-
-        loop {
-            {
-                let mut waiting = left.lock().map_err(|_| closed(&self.name))?;
-                let enough = match count {
-                    Some(count) => waiting.len() >= count,
-                    None => !waiting.is_empty(),
-                };
-                if enough {
-                    let taken = match count {
-                        Some(count) => waiting.drain(..count).collect(),
-                        None => std::mem::take(&mut *waiting),
-                    };
-                    return Ok(taken);
-                }
-            }
-
-            self.context.check()?;
-            let left_over = deadline.saturating_duration_since(Instant::now());
-            pipe.take_into_wait(&mut spare, SLICE.min(left_over.max(SLICE)));
-            if !spare.is_empty() {
-                let mut waiting = left.lock().map_err(|_| closed(&self.name))?;
-                waiting.append(&mut spare);
-                continue;
-            }
-
-            if Instant::now() >= deadline || self.pipe_done(pipe, drained) {
-                let mut waiting = left.lock().map_err(|_| closed(&self.name))?;
-                return Ok(std::mem::take(&mut *waiting));
-            }
-        }
-    }
-
-    /// Takes one line of one of the pipes, without the newline that ends it.
-    fn take_line(
-        &self,
-        pipe: &Arc<ByteSwap>,
-        left: &Mutex<Vec<u8>>,
-        drained: &AtomicBool,
-        timeout: Duration,
-    ) -> mlua::Result<Option<String>> {
-        let deadline = Instant::now() + timeout;
-        let mut spare = Vec::new();
-
-        loop {
-            {
-                let mut waiting = left.lock().map_err(|_| closed(&self.name))?;
-                if let Some(at) = waiting.iter().position(|byte| *byte == b'\n') {
-                    let line: Vec<u8> = waiting.drain(..=at).collect();
-                    return Ok(Some(text_of(&line)));
-                }
-                if self.pipe_done(pipe, drained) && !waiting.is_empty() {
-                    let line = std::mem::take(&mut *waiting);
-                    return Ok(Some(text_of(&line)));
-                }
-            }
-
-            self.context.check()?;
-            let left_over = deadline.saturating_duration_since(Instant::now());
-            pipe.take_into_wait(&mut spare, SLICE.min(left_over.max(SLICE)));
-            if !spare.is_empty() {
-                let mut waiting = left.lock().map_err(|_| closed(&self.name))?;
-                waiting.append(&mut spare);
-                continue;
-            }
-
-            if Instant::now() >= deadline {
-                return Ok(None);
-            }
-            if self.pipe_done(pipe, drained) {
-                let mut waiting = left.lock().map_err(|_| closed(&self.name))?;
-                if waiting.is_empty() {
-                    return Ok(None);
-                }
-                let line = std::mem::take(&mut *waiting);
-                return Ok(Some(text_of(&line)));
-            }
-        }
+    fn kill(&self) -> mlua::Result<()> {
+        self.context
+            .processes
+            .lock()
+            .map_err(|_| closed(&self.name))?
+            .kill(self.id)
+            .map_err(external)
     }
 }
 
 impl UserData for Spawned {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         methods.add_method("pid", |_, this, ()| Ok(this.pid));
-
-        methods.add_method("running", |_, this, ()| {
-            Ok(!this.ended.load(Ordering::Acquire))
-        });
-
+        methods.add_method("running", |_, this, ()| Ok(this.status.borrow().is_none()));
         methods.add_method("write", |_, this, data: mlua::LuaString| {
-            this.context.check()?;
-            let bytes = data.as_bytes().to_vec();
-            let mut slot = this.stdin.lock().map_err(|_| closed(&this.name))?;
-            let stdin = slot.as_mut().ok_or_else(|| closed(&this.name))?;
-            stdin
-                .write_all(&bytes)
-                .and_then(|()| stdin.flush())
-                .map_err(|source| {
-                    external(ScriptError::Spawn {
-                        command: this.name.clone(),
-                        source,
-                    })
-                })
+            this.context
+                .wait(None, this.write(&data.as_bytes()))?
+                .transpose()
+                .map(|_| ())
         });
-
         methods.add_method("close_stdin", |_, this, ()| {
-            if let Ok(mut slot) = this.stdin.lock() {
-                let _ = slot.take();
-            }
+            this.stdin.blocking_lock().take();
             Ok(())
         });
-
-        methods.add_method(
-            "read",
-            |lua, this, (count, timeout): (Option<usize>, Option<u64>)| {
-                let bytes = this.take(
-                    &this.out.clone(),
-                    &this.out_left,
-                    &this.drained,
-                    count,
+        for (read, read_line, err) in [
+            ("read", "read_line", false),
+            ("read_err", "read_err_line", true),
+        ] {
+            methods.add_method_mut(
+                read,
+                move |lua, this, (count, timeout): (Option<usize>, Option<u64>)| {
+                    let (input, pipe) = if err {
+                        (&mut this.stderr, &mut this.err)
+                    } else {
+                        (&mut this.stdout, &mut this.out)
+                    };
+                    let bytes = input.take(
+                        &this.context,
+                        pipe,
+                        Duration::from_millis(timeout.unwrap_or(0)),
+                        false,
+                        count,
+                    )?;
+                    (!bytes.is_empty())
+                        .then(|| lua.create_string(bytes))
+                        .transpose()
+                },
+            );
+            methods.add_method_mut(read_line, move |_, this, timeout: Option<u64>| {
+                let (input, pipe) = if err {
+                    (&mut this.stderr, &mut this.err)
+                } else {
+                    (&mut this.stdout, &mut this.out)
+                };
+                let bytes = input.take(
+                    &this.context,
+                    pipe,
                     Duration::from_millis(timeout.unwrap_or(0)),
+                    true,
+                    None,
                 )?;
-                if bytes.is_empty() {
-                    return Ok(mlua::Value::Nil);
-                }
-                Ok(mlua::Value::String(lua.create_string(&bytes)?))
-            },
-        );
-
-        methods.add_method(
-            "read_err",
-            |lua, this, (count, timeout): (Option<usize>, Option<u64>)| {
-                let bytes = this.take(
-                    &this.err.clone(),
-                    &this.err_left,
-                    &this.err_drained,
-                    count,
-                    Duration::from_millis(timeout.unwrap_or(0)),
-                )?;
-                if bytes.is_empty() {
-                    return Ok(mlua::Value::Nil);
-                }
-                Ok(mlua::Value::String(lua.create_string(&bytes)?))
-            },
-        );
-
-        methods.add_method("read_line", |_, this, timeout: Option<u64>| {
-            this.take_line(
-                &this.out.clone(),
-                &this.out_left,
-                &this.drained,
-                Duration::from_millis(timeout.unwrap_or(0)),
-            )
-        });
-
-        methods.add_method("read_err_line", |_, this, timeout: Option<u64>| {
-            this.take_line(
-                &this.err.clone(),
-                &this.err_left,
-                &this.err_drained,
-                Duration::from_millis(timeout.unwrap_or(0)),
-            )
-        });
-
+                Ok((!bytes.is_empty()).then(|| text_of(&bytes)))
+            });
+        }
         methods.add_method("wait", |_, this, timeout: Option<u64>| {
-            this.wait(Duration::from_millis(timeout.unwrap_or(30_000)))
+            this.context
+                .wait(
+                    Some(Duration::from_millis(timeout.unwrap_or(30_000))),
+                    this.finish(),
+                )?
+                .transpose()
+                .map(Option::flatten)
         });
-
-        methods.add_method("kill", |_, this, ()| {
-            let mut registry = this
-                .context
-                .processes
-                .lock()
-                .map_err(|_| closed(&this.name))?;
-            registry.kill(this.id).map_err(external)
-        });
-
-        methods.add_method("attach_to_line", |_, this, how: Option<Table>| {
+        methods.add_method("kill", |_, this, ()| this.kill());
+        methods.add_method_mut("attach_to_line", |_, this, how: Option<Table>| {
             attach(this, how)
         });
     }
 }
 
-/// A program handed to the line, and the threads moving the bytes.
-pub(crate) struct Attached {
-    out: Arc<ByteSwap>,
-    ended: Arc<AtomicBool>,
-    drained: Arc<AtomicBool>,
-    code: Arc<Mutex<Option<i32>>>,
-    detached: Arc<AtomicBool>,
+struct Attached {
+    status: Status,
+    done: watch::Receiver<()>,
+    detached: Arc<Cancel>,
     context: Arc<Context>,
 }
 
 impl UserData for Attached {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         methods.add_method("detach", |_, this, ()| {
-            this.detached.store(true, Ordering::Release);
+            this.detached.ask();
             Ok(())
         });
-
         methods.add_method("wait", |_, this, timeout: Option<u64>| {
-            let deadline = Instant::now() + Duration::from_millis(timeout.unwrap_or(600_000));
-            loop {
-                let done = this.ended.load(Ordering::Acquire)
-                    && this.drained.load(Ordering::Acquire)
-                    && this.out.is_empty();
-                if done {
-                    return Ok(this.code.lock().ok().and_then(|code| *code));
-                }
-                this.context.check()?;
-                if Instant::now() >= deadline {
-                    return Ok(None);
-                }
-                let _ = this.context.cancel.sleep(SLICE);
-                this.context.check()?;
-            }
+            this.context
+                .wait(
+                    Some(Duration::from_millis(timeout.unwrap_or(600_000))),
+                    async {
+                        let _ = this.done.clone().changed().await;
+                        exit(&this.status).await
+                    },
+                )?
+                .transpose()
+                .map(Option::flatten)
         });
     }
 }
-
 /// Builds the table.
 pub(crate) fn table(lua: &Lua, context: &Arc<Context>) -> mlua::Result<Table> {
     let proc = lua.create_table()?;
@@ -336,35 +296,25 @@ pub(crate) fn table(lua: &Lua, context: &Arc<Context>) -> mlua::Result<Table> {
             move |lua, how: Table| {
                 let timeout = how.get::<u64>("timeout").unwrap_or(600_000);
                 let program = spawn(&context, &how)?;
-                if let Ok(input) = how.get::<mlua::LuaString>("input") {
-                    let bytes = input.as_bytes().to_vec();
-                    if let Ok(mut slot) = program.stdin.lock()
-                        && let Some(stdin) = slot.as_mut()
-                    {
-                        let _ = stdin.write_all(&bytes);
-                        let _ = stdin.flush();
+                let input = how.get::<Option<mlua::LuaString>>("input")?;
+                let result = context.wait(Some(Duration::from_millis(timeout)), async {
+                    if let Some(input) = input {
+                        program.write(&input.as_bytes()).await?;
                     }
-                }
-                if let Ok(mut slot) = program.stdin.lock() {
-                    let _ = slot.take();
-                }
-
-                let code = program.wait(Duration::from_millis(timeout))?;
-                let out = program.take(
-                    &program.out.clone(),
-                    &program.out_left,
-                    &program.drained,
-                    None,
-                    Duration::ZERO,
-                )?;
-                let err = program.take(
-                    &program.err.clone(),
-                    &program.err_left,
-                    &program.err_drained,
-                    None,
-                    Duration::ZERO,
-                )?;
-
+                    program.stdin.lock().await.take();
+                    program.finish().await
+                })?;
+                let code = match result {
+                    Some(code) => code?,
+                    None => {
+                        program.kill()?;
+                        None
+                    }
+                };
+                let mut out = Vec::new();
+                let mut err = Vec::new();
+                program.out.data.take_into(&mut out);
+                program.err.data.take_into(&mut err);
                 Ok((code, lua.create_string(&out)?, lua.create_string(&err)?))
             }
         })?,
@@ -436,221 +386,107 @@ fn spawn(context: &Arc<Context>, how: &Table) -> mlua::Result<Spawned> {
         }
     }
 
-    let mut child = command.spawn().map_err(|source| {
-        external(ScriptError::Spawn {
-            command: name.clone(),
-            source,
-        })
-    })?;
-
+    let mut child = crate::process::spawn(command, &name).map_err(external)?;
+    let pid = child.id().ok_or_else(|| closed(&name))?;
     let stdin = Arc::new(Mutex::new(child.stdin.take()));
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    let pid = child.id();
-
-    let (id, child) = {
-        let mut registry = context.processes.lock().map_err(|_| closed(&name))?;
-        registry.adopt(child).map_err(external)?
-    };
-
-    let out = ByteSwap::with_capacity(PIPE);
-    let err = ByteSwap::with_capacity(PIPE);
-    let ended = Arc::new(AtomicBool::new(false));
-    let drained = Arc::new(AtomicBool::new(stdout.is_none()));
-    let err_drained = Arc::new(AtomicBool::new(stderr.is_none()));
-    let code: Arc<Mutex<Option<i32>>> = Arc::new(Mutex::new(None));
-
-    if let Some(mut pipe) = stdout {
-        let out = out.clone();
-        let drained = drained.clone();
-        spawn_thread("zyt-script-out", move || {
-            let mut buffer = vec![0u8; PIPE];
-            while let Ok(read) = pipe.read(&mut buffer) {
-                if read == 0 {
-                    break;
-                }
-                out.push(&buffer[..read]);
-            }
-            drained.store(true, Ordering::Release);
-            out.wake();
-        })
+    let (id, status) = context
+        .processes
+        .lock()
+        .map_err(|_| closed(&name))?
+        .adopt(child)
         .map_err(external)?;
-    }
-
-    if let Some(mut pipe) = stderr {
-        let err = err.clone();
-        let err_drained = err_drained.clone();
-        spawn_thread("zyt-script-err", move || {
-            let mut buffer = vec![0u8; PIPE];
-            while let Ok(read) = pipe.read(&mut buffer) {
-                if read == 0 {
-                    break;
-                }
-                err.push(&buffer[..read]);
-            }
-            err_drained.store(true, Ordering::Release);
-            err.wake();
-        })
-        .map_err(external)?;
-    }
-
-    spawn_thread("zyt-script-wait", {
-        let child = child.clone();
-        let ended = ended.clone();
-        let code = code.clone();
-        let out = out.clone();
-        let err = err.clone();
-        move || {
-            loop {
-                let status = {
-                    let Ok(mut guard) = child.lock() else {
-                        break;
-                    };
-                    guard.try_wait()
-                };
-                match status {
-                    Ok(Some(status)) => {
-                        if let Ok(mut slot) = code.lock() {
-                            *slot = status.code();
-                        }
-                        break;
-                    }
-                    Ok(None) => std::thread::sleep(REAP),
-                    Err(_) => break,
-                }
-            }
-            ended.store(true, Ordering::Release);
-            out.wake();
-            err.wake();
-        }
-    })
-    .map_err(external)?;
-
     Ok(Spawned {
         id,
         name,
         pid,
         stdin,
-        out,
-        err,
-        out_left: Mutex::new(Vec::new()),
-        err_left: Mutex::new(Vec::new()),
-        code,
-        ended,
-        drained,
-        err_drained,
-        attached: Arc::new(AtomicBool::new(false)),
+        out: Pipe::new(stdout)?,
+        err: Pipe::new(stderr)?,
+        status,
+        stdout: Input::default(),
+        stderr: Input::default(),
+        attached: false,
         context: context.clone(),
     })
 }
 
-/// Hands a program to the line, so the bytes never pass through the script.
-fn attach(program: &Spawned, how: Option<Table>) -> mlua::Result<Attached> {
-    if program.attached.swap(true, Ordering::AcqRel) {
+/// The host may block on a terminal or a diagnostic stream. Drive all
+/// three directions together off the shared I/O worker.
+fn attach(program: &mut Spawned, how: Option<Table>) -> mlua::Result<Attached> {
+    if program.attached {
         return Err(external(ScriptError::MissingPipes));
     }
-
     let notices = how
         .as_ref()
         .and_then(|how| how.get::<String>("stderr").ok())
-        .unwrap_or_else(|| "notice".to_string())
-        == "notice";
-    let detached = Arc::new(AtomicBool::new(false));
-
-    spawn_thread("zyt-script-to-line", {
-        let out = program.out.clone();
-        let line: Arc<dyn Line> = program.context.line.clone();
-        let ended = program.ended.clone();
-        let drained = program.drained.clone();
-        let detached = detached.clone();
-        move || {
-            let mut spare = Vec::new();
-            loop {
-                out.take_into_wait(&mut spare, FEED_WAIT);
-                if !spare.is_empty() {
-                    line.write(&spare);
+        .is_none_or(|s| s == "notice");
+    let (finished, done) = watch::channel(());
+    let detached = Cancel::new();
+    let attached = Attached {
+        status: program.status.clone(),
+        done,
+        detached: detached.clone(),
+        context: program.context.clone(),
+    };
+    let context = program.context.clone();
+    let mut status = program.status.clone();
+    let out = program.out.clone();
+    let err = program.err.clone();
+    let stdin = program.stdin.clone();
+    let io = runtime().map_err(external)?;
+    spawn_thread("zyt-script-line", move || {
+        io.block_on(async {
+            let output = out.forward(|bytes| context.line.write(bytes));
+            let diagnostics = async {
+                if notices {
+                    let mut left = Vec::new();
+                    err.forward(|bytes| {
+                        for &byte in bytes {
+                            if matches!(byte, b'\n' | b'\r') {
+                                if !left.is_empty() {
+                                    context.prompt.notice(NoticeKind::Info, text_of(&left));
+                                    left.clear();
+                                }
+                            } else {
+                                left.push(byte);
+                            }
+                        }
+                    })
+                    .await;
+                    if !left.is_empty() {
+                        context.prompt.notice(NoticeKind::Info, text_of(&left));
+                    }
                 }
-                if detached.load(Ordering::Acquire) {
-                    break;
-                }
-                if ended.load(Ordering::Acquire)
-                    && drained.load(Ordering::Acquire)
-                    && out.is_empty()
-                {
-                    break;
-                }
-            }
-        }
-    })
-    .map_err(external)?;
-
-    spawn_thread("zyt-script-to-program", {
-        let line: Arc<dyn Line> = program.context.line.clone();
-        let stdin = program.stdin.clone();
-        let ended = program.ended.clone();
-        let detached = detached.clone();
-        let cancel: Arc<Cancel> = program.context.cancel.clone();
-        move || {
-            let mut spare = Vec::new();
-            while !ended.load(Ordering::Acquire)
-                && !detached.load(Ordering::Acquire)
-                && !cancel.asked()
-            {
-                line.read(&mut spare, FEED_WAIT);
-                if spare.is_empty() {
-                    continue;
-                }
-                let Ok(mut slot) = stdin.lock() else { break };
-                let Some(pipe) = slot.as_mut() else { break };
-                if pipe.write_all(&spare).and_then(|()| pipe.flush()).is_err() {
-                    break;
-                }
-            }
-        }
-    })
-    .map_err(external)?;
-
-    if notices {
-        spawn_thread("zyt-script-notices", {
-            let err = program.err.clone();
-            let prompt: Arc<dyn Prompt> = program.context.prompt.clone();
-            let ended = program.ended.clone();
-            let detached = detached.clone();
-            move || {
-                let mut spare = Vec::new();
-                let mut left: Vec<u8> = Vec::new();
-                loop {
-                    err.take_into_wait(&mut spare, FEED_WAIT);
-                    left.append(&mut spare);
-                    while let Some(at) = left
-                        .iter()
-                        .position(|byte| *byte == b'\n' || *byte == b'\r')
-                    {
-                        let line: Vec<u8> = left.drain(..=at).collect();
-                        let said = text_of(&line);
-                        if !said.is_empty() {
-                            prompt.notice(NoticeKind::Info, said);
+            };
+            tokio::select! {
+                _ = detached.interrupted(false) => (),
+                _ = context.cancel.interrupted(false) => (),
+                _ = async { let _ = tokio::join!(output, diagnostics, status.changed()); } => (),
+                _ = async {
+                    let mut bytes = Vec::new();
+                    while context.line.is_open() {
+                        context.line.read(&mut bytes);
+                        if bytes.is_empty() {
+                            context.line.readable().await;
+                            continue;
+                        }
+                        let mut slot = stdin.lock().await;
+                        let Some(pipe) = slot.as_mut() else { break };
+                        if pipe.write_all(&bytes).await.is_err() || pipe.flush().await.is_err() {
+                            break;
                         }
                     }
-                    if detached.load(Ordering::Acquire)
-                        || (ended.load(Ordering::Acquire) && err.is_empty())
-                    {
-                        break;
-                    }
-                }
+                    std::future::pending::<()>().await
+                } => (),
             }
-        })
-        .map_err(external)?;
-    }
-
-    Ok(Attached {
-        out: program.out.clone(),
-        ended: program.ended.clone(),
-        drained: program.drained.clone(),
-        code: program.code.clone(),
-        detached,
-        context: program.context.clone(),
+        });
+        drop(finished);
     })
+    .map_err(external)?;
+    program.attached = true;
+    Ok(attached)
 }
 
 /// The program a script asked for, and what to call it in a message.

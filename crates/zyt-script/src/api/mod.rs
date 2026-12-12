@@ -62,14 +62,37 @@ pub(crate) struct Context {
     pub jobs: Arc<Mutex<JobRunner>>,
     /// Every socket it opened.
     pub sockets: Arc<Mutex<SocketRegistry>>,
-    /// The multiplexer the script waits on in `zyt.wait`.
-    pub poller: Arc<polling::Poller>,
     /// True while its `cleanup` runs: what it writes to the line is let
     /// through until the budget to tidy up is spent.
     pub tidying: AtomicBool,
 }
 
 impl Context {
+    /// Waits on the script thread while the worker drives I/O.
+    fn wait<T>(
+        &self,
+        timeout: Option<std::time::Duration>,
+        work: impl Future<Output = T>,
+    ) -> mlua::Result<Option<T>> {
+        crate::runtime().map_err(external)?.block_on(async {
+            tokio::select! {
+                biased;
+                _ = self.cancel.interrupted(false) => Err(external(ScriptError::Cancelled)),
+                value = async {
+                    match timeout {
+                        Some(std::time::Duration::ZERO) => tokio::select! {
+                            biased;
+                            value = work => Some(value),
+                            _ = std::future::ready(()) => None,
+                        },
+                        Some(limit) => tokio::time::timeout(limit, work).await.ok(),
+                        None => Some(work.await),
+                    }
+                } => Ok(value),
+            }
+        })
+    }
+
     /// The error a call answers with when stopping was asked for.
     pub fn check(&self) -> mlua::Result<()> {
         self.cancel.check().map_err(external)

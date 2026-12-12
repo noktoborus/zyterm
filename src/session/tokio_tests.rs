@@ -1,43 +1,20 @@
-//! Loopback transport for the session tests. Only the test binary owns a runtime.
+//! Loopback transport for the session tests. Uses the shared I/O worker.
 
 use super::{ScreenCommand, Session};
 use crate::line::Line;
 use crate::screen::Wire;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Barrier, OnceLock};
+use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::runtime::{Builder, Handle};
-use tokio::sync::oneshot;
+use tokio::runtime::Handle;
 use tokio::task::{AbortHandle, JoinHandle};
 use zyt_bytes::ByteSwap;
 use zyt_script::Line as _;
 
 const LIMIT: Duration = Duration::from_secs(5);
-
-struct Worker {
-    handle: Handle,
-    stop: oneshot::Sender<()>,
-    thread: thread::JoinHandle<()>,
-}
-
-impl Worker {
-    fn start() -> Self {
-        let runtime = Builder::new_current_thread().enable_io().build().unwrap();
-        let handle = runtime.handle().clone();
-        let (stop, stopped) = oneshot::channel();
-        let thread = thread::spawn(move || {
-            let _ = runtime.block_on(stopped);
-        });
-        Self {
-            handle,
-            stop,
-            thread,
-        }
-    }
-}
 
 struct Socket {
     rx: Arc<ByteSwap>,
@@ -162,32 +139,23 @@ fn connect(handle: &Handle, line: &Arc<Line>) -> (TcpStream, JoinHandle<io::Resu
 
 #[test]
 fn one_worker_drives_independent_connections_and_stops() {
-    let runtime = OnceLock::new();
     let barrier = Barrier::new(2);
     let first = || {
         barrier.wait();
-        runtime
-            .get_or_init(Worker::start)
-            .handle
-            .spawn(async { thread::current().id() })
+        let worker = zyt_script::runtime().unwrap();
+        worker
+            .block_on(worker.spawn(async { thread::current().id() }))
+            .unwrap()
     };
-    let (one, two) = thread::scope(|scope| {
+    thread::scope(|scope| {
         let one = scope.spawn(first);
         let two = first();
-        (one.join().unwrap(), two)
+        assert_eq!(one.join().unwrap(), two);
     });
-    let worker = runtime.into_inner().unwrap();
-    for task in [one, two] {
-        until(|| task.is_finished());
-        assert_eq!(
-            pollster::block_on(task).unwrap(),
-            worker.thread.thread().id()
-        );
-    }
-    let idle = worker.handle.metrics().num_alive_tasks();
+    let handle = zyt_script::runtime().unwrap().handle();
     let line = Line::new(Arc::new(|| {}));
-    let pending = attach(&worker.handle, &line, std::future::pending());
-    let (mut stalled, old) = connect(&worker.handle, &line);
+    let pending = attach(handle, &line, std::future::pending());
+    let (mut stalled, old) = connect(handle, &line);
     until(|| pending.is_finished());
     assert!(pollster::block_on(pending).unwrap_err().is_cancelled());
     let screen = line.screen();
@@ -202,7 +170,7 @@ fn one_worker_drives_independent_connections_and_stops() {
     screen.write(b"stale");
 
     let mut session = Session::new(Arc::new(|| {})).unwrap();
-    let (mut peer, active) = connect(&worker.handle, &session.link);
+    let (mut peer, active) = connect(handle, &session.link);
     session.send(ScreenCommand::Wire {
         wire: Some(session.link.screen()),
         lossy: false,
@@ -211,7 +179,7 @@ fn one_worker_drives_independent_connections_and_stops() {
     peer.write_all(b"abcdefgh").unwrap();
     let mut bytes = Vec::new();
     until(|| script.waiting() == 4);
-    script.read(&mut bytes, LIMIT);
+    script.read(&mut bytes);
     assert_eq!(bytes, b"abcd");
     script.write(&bytes);
     let mut reply = [0; 4];
@@ -232,7 +200,7 @@ fn one_worker_drives_independent_connections_and_stops() {
     assert_eq!(session.link.counters().bytes_in, 8);
     session.disconnect();
 
-    let (mut next, new) = connect(&worker.handle, &line);
+    let (mut next, new) = connect(handle, &line);
     until(|| old.is_finished());
     assert!(pollster::block_on(old).unwrap_err().is_cancelled());
     screen.read_into(&mut bytes);
@@ -253,15 +221,11 @@ fn one_worker_drives_independent_connections_and_stops() {
     line.attach(None);
     until(|| new.is_finished());
     assert!(pollster::block_on(new).unwrap_err().is_cancelled());
-    let (_peer, closing) = connect(&worker.handle, &session.link);
+    let (_peer, closing) = connect(handle, &session.link);
     let started = Instant::now();
     drop(session.leave());
     drop(session);
     until(|| closing.is_finished());
     assert!(pollster::block_on(closing).unwrap_err().is_cancelled());
-    until(|| worker.handle.metrics().num_alive_tasks() == idle);
-    let Worker { stop, thread, .. } = worker;
-    stop.send(()).unwrap();
-    thread.join().unwrap();
     assert!(started.elapsed() < crate::exit::LIMIT);
 }

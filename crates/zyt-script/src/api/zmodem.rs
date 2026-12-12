@@ -20,9 +20,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 use zmodem2::{Action, Event, FileInfo, Position, Receiver, Sender};
 
-/// How long one read of the line waits for the first byte.
-const SLICE: Duration = Duration::from_millis(50);
-
 /// How long the line may stay silent before the other end is asked again.
 const SILENCE: Duration = Duration::from_secs(10);
 
@@ -130,11 +127,11 @@ impl<'a> Wire<'a> {
 
     /// Waits a moment for the line, and answers whether it said anything.
     fn listen(&mut self) -> mlua::Result<bool> {
-        self.context.check()?;
-        if !self.context.line.is_open() {
-            return Err(external(ScriptError::LineClosed));
-        }
-        self.context.line.read(&mut self.spare, SLICE);
+        super::line::read_into(
+            self.context,
+            &mut self.spare,
+            SILENCE.saturating_sub(self.heard.elapsed()),
+        )?;
         if self.spare.is_empty() {
             return Ok(false);
         }

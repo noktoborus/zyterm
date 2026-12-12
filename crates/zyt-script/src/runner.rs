@@ -55,13 +55,20 @@ struct Job {
     job: DetachedJob,
 }
 
+impl Job {
+    fn cancel(&mut self) {
+        self.job.cancel();
+        self.state.cancelled = self.job.is_cancelled();
+    }
+}
+
 impl Drop for Job {
     /// Takes the file of the output with the entry that named it.
     ///
     /// The entry is the only thing that says where that file stands, so a file
     /// left behind is a file nobody can find again.
     fn drop(&mut self) {
-        let _ = self.job.cancel();
+        self.job.cancel();
         if let Err(error) = std::fs::remove_file(&self.state.log)
             && error.kind() != std::io::ErrorKind::NotFound
         {
@@ -120,23 +127,16 @@ impl JobRunner {
     }
 
     /// Asks one job to stop where it is.
-    pub fn cancel(&mut self, id: JobId) -> Result<()> {
-        match self.jobs.get_mut(&id) {
-            Some(job) => {
-                job.state.cancelled = true;
-                job.job.cancel()
-            }
-            None => Ok(()),
+    pub fn cancel(&mut self, id: JobId) {
+        if let Some(job) = self.jobs.get_mut(&id) {
+            job.cancel();
         }
     }
 
     /// Asks every job to stop where it is.
     pub fn cancel_all(&mut self) {
         for job in self.jobs.values_mut() {
-            job.state.cancelled = true;
-            if let Err(error) = job.job.cancel() {
-                log::warn!("stopping a job: {error}");
-            }
+            job.cancel();
         }
     }
 
@@ -153,7 +153,6 @@ impl JobRunner {
     pub fn poll(&mut self) -> Vec<JobId> {
         let mut ended = Vec::new();
         for job in self.jobs.values_mut() {
-            job.state.cancelled |= job.job.is_cancelled();
             if job.state.outcome.is_some() {
                 continue;
             }
@@ -270,7 +269,7 @@ mod tests {
         assert_eq!(runner.running(), 2);
 
         assert_eq!(wait_for(&mut runner, quick), Outcome::Done);
-        runner.cancel(long).expect("it stops");
+        runner.cancel(long);
         assert_eq!(wait_for(&mut runner, long), Outcome::Cancelled);
     }
 }

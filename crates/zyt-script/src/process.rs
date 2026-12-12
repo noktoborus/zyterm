@@ -112,3 +112,15 @@ pub fn spawn_thread(name: &str, body: impl FnOnce() + Send + 'static) -> Result<
         .map(|_| ())
         .map_err(|source| ScriptError::ThreadStart { source })
 }
+
+/// Starts a process with its pipes registered on the shared worker.
+pub fn spawn(command: Command, name: &str) -> Result<tokio::process::Child> {
+    let _guard = crate::runtime()?.enter();
+    tokio::process::Command::from(command)
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|source| ScriptError::Spawn {
+            command: name.to_owned(),
+            source,
+        })
+}

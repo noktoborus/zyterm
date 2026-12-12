@@ -2611,8 +2611,7 @@ impl App {
 
     /// Asks one transfer beside the line to stop where it is.
     pub fn cancel_job(&mut self, id: zyt_script::JobId) {
-        let outcome = self.jobs.cancel(id).map_err(AppError::from);
-        self.report(outcome);
+        self.jobs.cancel(id);
     }
 
     /// Takes one entry of that list away, with the file of its output.

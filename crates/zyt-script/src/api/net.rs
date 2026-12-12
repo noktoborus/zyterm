@@ -6,25 +6,18 @@
 //! script that failed or was stopped leaves no port taken and no client
 //! talking to nothing.
 //!
-//! Every wait is made of slices, as a read of the line is, and the ask to stop
-//! is read between two of them.
+//! The shared worker watches the sockets. Lua waits on its own thread.
 //!
 //! [`SocketRegistry`]: crate::sockets::SocketRegistry
 
 use super::{Context, external};
 use crate::error::ScriptError;
-use crate::sockets::{Held, SocketId, SocketRegistry};
+use crate::sockets::{Held, Listening, SocketId, SocketRegistry};
 use mlua::{Lua, Table, UserData, UserDataMethods};
-use std::io::{ErrorKind, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::ErrorKind;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-
-/// How long one wait inside a longer one lasts.
-const SLICE: Duration = Duration::from_millis(50);
-
-/// How often a port is asked whether somebody connected.
-const POLL: Duration = Duration::from_millis(10);
+use std::time::Duration;
+use tokio::net::{TcpListener, TcpStream};
 
 /// How much of a connection is read at once.
 const CHUNK: usize = 16 * 1024;
@@ -46,17 +39,19 @@ pub(crate) fn table(lua: &Lua, context: &Arc<Context>) -> mlua::Result<Table> {
                 let port: u16 = how.get("port")?;
                 let address = joined(host.trim(), port);
 
-                let listener = TcpListener::bind(&address)
-                    .map_err(|source| failed(format!("cannot listen on {address}"), source))?;
-                listener
-                    .set_nonblocking(true)
+                let listener = crate::runtime()
+                    .map_err(external)?
+                    .block_on(TcpListener::bind(&address))
                     .map_err(|source| failed(format!("cannot listen on {address}"), source))?;
                 let bound = listener
                     .local_addr()
                     .map(|address| address.to_string())
                     .unwrap_or(address);
 
-                let id = registry(&context)?.adopt(Held::Listener(Arc::new(listener)));
+                let id = registry(&context)?.adopt(Held::Listener(Arc::new(Listening {
+                    listener,
+                    next: Mutex::default(),
+                })));
                 log::debug!("{} listens on {bound}", context.name);
                 Ok(Listener {
                     socket: Socket::new(id, &context),
@@ -73,7 +68,6 @@ pub(crate) fn table(lua: &Lua, context: &Arc<Context>) -> mlua::Result<Table> {
 /// the list itself.
 struct Socket {
     id: SocketId,
-    sockets: Arc<Mutex<SocketRegistry>>,
     context: Arc<Context>,
 }
 
@@ -81,18 +75,21 @@ impl Socket {
     fn new(id: SocketId, context: &Arc<Context>) -> Self {
         Self {
             id,
-            sockets: context.sockets.clone(),
             context: context.clone(),
         }
     }
 
     /// The socket, while it is open.
     fn held(&self) -> Option<Held> {
-        self.sockets.lock().ok().and_then(|list| list.get(self.id))
+        self.context
+            .sockets
+            .lock()
+            .ok()
+            .and_then(|list| list.get(self.id))
     }
 
     fn close(&self) {
-        if let Ok(mut list) = self.sockets.lock() {
+        if let Ok(mut list) = self.context.sockets.lock() {
             list.close(self.id);
         }
     }
@@ -113,7 +110,7 @@ struct Listener {
 }
 
 impl Listener {
-    fn listener(&self) -> mlua::Result<Arc<TcpListener>> {
+    fn listener(&self) -> mlua::Result<Arc<Listening>> {
         match self.socket.held() {
             Some(Held::Listener(listener)) => Ok(listener),
             _ => Err(failed(
@@ -127,40 +124,33 @@ impl Listener {
     /// did in time.
     fn accept(&self, timeout: Duration) -> mlua::Result<Option<Connection>> {
         let context = &self.socket.context;
-        let deadline = Instant::now() + timeout;
-        loop {
-            context.check()?;
-            let listener = self.listener()?;
-            match listener.accept() {
-                Ok((stream, peer)) => {
-                    let peer = peer.to_string();
-                    let ready = stream
-                        .set_nonblocking(false)
-                        .and_then(|()| stream.set_nodelay(true));
-                    if let Err(source) = ready {
-                        return Err(failed(format!("cannot take {peer}"), source));
-                    }
-                    let id = registry(context)?.adopt(Held::Stream(Arc::new(stream)));
-                    log::debug!("{} took {peer} on {}", context.name, self.address);
-                    return Ok(Some(Connection {
-                        socket: Socket::new(id, context),
-                        peer,
-                    }));
-                }
-                Err(error) if error.kind() == ErrorKind::WouldBlock => {}
-                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-                Err(source) => {
-                    return Err(failed(format!("cannot accept on {}", self.address), source));
-                }
+        context.check()?;
+        let listener = self.listener()?;
+        let pending = listener
+            .next
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        let (stream, peer) = match pending {
+            Some(client) => client,
+            None => {
+                let Some(client) = context.wait(Some(timeout), listener.listener.accept())? else {
+                    return Ok(None);
+                };
+                client.map_err(|source| {
+                    failed(format!("cannot accept on {}", self.address), source)
+                })?
             }
-            drop(listener);
-
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return Ok(None);
-            }
-            context.cancel.sleep(POLL.min(left)).map_err(external)?;
-        }
+        };
+        stream
+            .set_nodelay(true)
+            .map_err(|source| failed(format!("cannot take {peer}"), source))?;
+        let id = registry(context)?.adopt(Held::Stream(Arc::new(stream)));
+        log::debug!("{} took {peer} on {}", context.name, self.address);
+        Ok(Some(Connection {
+            socket: Socket::new(id, context),
+            peer: peer.to_string(),
+        }))
     }
 }
 
@@ -199,63 +189,62 @@ impl Connection {
         }
     }
 
-    /// Reads for as long as it is given, in slices.
     fn read(&self, timeout: Duration) -> mlua::Result<Came> {
-        let context = &self.socket.context;
-        let deadline = Instant::now() + timeout;
-        let mut buffer = vec![0u8; CHUNK];
-        loop {
-            context.check()?;
-            let Some(stream) = self.stream() else {
-                return Ok(Came::Closed);
-            };
-            let left = deadline.saturating_duration_since(Instant::now());
-            let _ = stream.set_read_timeout(Some(SLICE.min(left).max(Duration::from_millis(1))));
-            match (&*stream).read(&mut buffer) {
-                Ok(0) => {
-                    self.socket.close();
-                    return Ok(Came::Closed);
-                }
-                Ok(count) => {
-                    buffer.truncate(count);
-                    return Ok(Came::Bytes(buffer));
-                }
-                Err(error) if waiting(&error) => {}
-                Err(error) => {
-                    log::debug!("{} lost {}: {error}", context.name, self.peer);
-                    self.socket.close();
-                    return Ok(Came::Closed);
+        let Some(stream) = self.stream() else {
+            return Ok(Came::Closed);
+        };
+        let mut buffer = vec![0; CHUNK];
+        let read = async {
+            loop {
+                stream.readable().await?;
+                match stream.try_read(&mut buffer) {
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => continue,
+                    result => return result,
                 }
             }
-            if Instant::now() >= deadline {
-                return Ok(Came::Nothing);
+        };
+        match self.socket.context.wait(Some(timeout), read)? {
+            None => return Ok(Came::Nothing),
+            Some(Ok(0)) => (),
+            Some(Ok(count)) => {
+                buffer.truncate(count);
+                return Ok(Came::Bytes(buffer));
             }
+            Some(Err(error)) => log::debug!("lost {}: {error}", self.peer),
         }
+        self.socket.close();
+        Ok(Came::Closed)
     }
 
-    /// Writes all of it, or says the connection is gone.
     fn write(&self, data: &[u8]) -> mlua::Result<bool> {
         let context = &self.socket.context;
-        let mut left = data;
-        while !left.is_empty() {
-            context.check_writing()?;
-            let Some(stream) = self.stream() else {
-                return Ok(false);
-            };
-            let _ = stream.set_write_timeout(Some(SLICE));
-            match (&*stream).write(left) {
-                Ok(0) => {
-                    self.socket.close();
-                    return Ok(false);
-                }
-                Ok(count) => left = &left[count..],
-                Err(error) if waiting(&error) => {}
-                Err(error) => {
-                    log::debug!("{} lost {}: {error}", context.name, self.peer);
-                    self.socket.close();
-                    return Ok(false);
+        context.check_writing()?;
+        let Some(stream) = self.stream() else {
+            return Ok(false);
+        };
+        let write = async {
+            let mut left = data;
+            while !left.is_empty() {
+                stream.writable().await?;
+                match stream.try_write(left) {
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => continue,
+                    Ok(0) => return Err(std::io::Error::from(ErrorKind::WriteZero)),
+                    Ok(n) => left = &left[n..],
+                    Err(error) => return Err(error),
                 }
             }
+            Ok(())
+        };
+        let result = crate::runtime().map_err(external)?.block_on(async {
+            tokio::select! {
+                _ = context.cancel.interrupted(context.tidying.load(std::sync::atomic::Ordering::Acquire)) => Err(external(ScriptError::Cancelled)),
+                result = write => Ok(result),
+            }
+        })?;
+        if let Err(error) = result {
+            log::debug!("lost {}: {error}", self.peer);
+            self.socket.close();
+            return Ok(false);
         }
         Ok(true)
     }
@@ -326,14 +315,6 @@ fn joined(host: &str, port: u16) -> String {
     } else {
         format!("{host}:{port}")
     }
-}
-
-/// True for the errors a wait with a timeout ends in.
-fn waiting(error: &std::io::Error) -> bool {
-    matches!(
-        error.kind(),
-        ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
-    )
 }
 
 fn failed(what: String, source: std::io::Error) -> mlua::Error {

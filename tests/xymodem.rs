@@ -346,54 +346,6 @@ fn ymodem_lands_a_file_beside_one_already_here() {
     );
 }
 
-/// Starts a transfer, stops it once it has moved, and makes sure the shell of
-/// the device answers again — which it does only when the program there was
-/// told to stop rather than left waiting for blocks.
-fn stopped_midway(case: &Case, run: Run, answers: &[(&str, Value)]) {
-    let line = console_shell_in(Some(&case.device));
-    let said = Said::answering(answers);
-    let mut running = run
-        .start(line.clone(), said.clone(), zyt_script::Cancel::new())
-        .expect("the script loads");
-
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
-    while !said
-        .progress
-        .lock()
-        .expect("it is not held")
-        .iter()
-        .any(|progress| matches!(progress, zyt_script::Progress::Share(share) if *share > 0))
-    {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the transfer never moved"
-        );
-        assert!(!running.tick(), "it ended before it was stopped");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    running.cancel();
-    assert_eq!(
-        fish::finish(&mut running, Duration::from_secs(30)),
-        Outcome::Cancelled
-    );
-
-    std::thread::sleep(Duration::from_secs(1));
-    let mut heard = Vec::new();
-    let mut spare = Vec::new();
-    line.read(&mut spare, Duration::from_millis(200));
-    line.write(b"\recho al''ive\r");
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    while !String::from_utf8_lossy(&heard).contains("alive") {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the shell did not come back: {:?}",
-            String::from_utf8_lossy(&heard)
-        );
-        line.read(&mut spare, Duration::from_millis(100));
-        heard.extend_from_slice(&spare);
-    }
-}
-
 #[test]
 fn a_send_stopped_midway_leaves_the_device_at_its_shell() {
     if !has_lrzsz() {
@@ -403,8 +355,8 @@ fn a_send_stopped_midway_leaves_the_device_at_its_shell() {
     let here = case.root.join("long.bin");
     std::fs::write(&here, pattern(8 * 1024 * 1024, 253)).expect("written");
 
-    stopped_midway(
-        &case,
+    fish::stopped_midway(
+        &case.device,
         Run::shipped("ymodem").picking(std::slice::from_ref(&here)),
         &[remote("rb")],
     );
@@ -418,8 +370,8 @@ fn a_receive_stopped_midway_leaves_the_device_at_its_shell() {
     let case = Case::new("xy-stop-receive");
     std::fs::write(case.device.join("long.bin"), pattern(8 * 1024 * 1024, 251)).expect("written");
 
-    stopped_midway(
-        &case,
+    fish::stopped_midway(
+        &case.device,
         Run::shipped("ymodem")
             .receiving()
             .picking(std::slice::from_ref(&case.back)),

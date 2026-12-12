@@ -27,7 +27,7 @@ use crate::registry::ProcessRegistry;
 use crate::runner::JobRunner;
 use crate::sockets::SocketRegistry;
 use crate::target::Direction;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Condvar;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -44,7 +44,7 @@ pub struct ScriptRun {
     processes: Arc<Mutex<ProcessRegistry>>,
     jobs: Arc<Mutex<JobRunner>>,
     sockets: Arc<Mutex<SocketRegistry>>,
-    ended: Arc<AtomicBool>,
+    ended: Arc<Condvar>,
     outcome: Arc<Mutex<Option<Outcome>>>,
     failure: Arc<Mutex<Option<ScriptError>>>,
     handle: Option<JoinHandle<()>>,
@@ -73,7 +73,7 @@ impl ScriptRun {
         let processes = engine.processes();
         let jobs = engine.jobs();
         let sockets = engine.sockets();
-        let ended = Arc::new(AtomicBool::new(false));
+        let ended = Arc::new(Condvar::new());
         let outcome: Arc<Mutex<Option<Outcome>>> = Arc::new(Mutex::new(None));
         let failure: Arc<Mutex<Option<ScriptError>>> = Arc::new(Mutex::new(None));
 
@@ -116,7 +116,7 @@ impl ScriptRun {
                     }
                     line.close();
                     settle(&outcome, &failure, ended_as, failed);
-                    ended.store(true, Ordering::Release);
+                    ended.notify_all();
                 }
             })
             .map_err(|source| ScriptError::ThreadStart { source })?;
@@ -149,7 +149,17 @@ impl ScriptRun {
 
     /// True once it is over, one way or another.
     pub fn is_finished(&self) -> bool {
-        self.abandoned || self.ended.load(Ordering::Acquire)
+        self.abandoned || self.outcome().is_some()
+    }
+
+    /// Waits until the script ends or the caller reaches its next deadline.
+    pub fn wait(&self, timeout: Duration) -> bool {
+        let outcome = self.outcome.lock().unwrap_or_else(|e| e.into_inner());
+        let (outcome, _) = self
+            .ended
+            .wait_timeout_while(outcome, timeout, |value| value.is_none())
+            .unwrap_or_else(|e| e.into_inner());
+        outcome.is_some()
     }
 
     /// How it ended, or nothing while it runs.

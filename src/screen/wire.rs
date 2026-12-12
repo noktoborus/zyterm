@@ -17,9 +17,7 @@ pub trait Wire: Send + Sync {
     }
 
     /// Bytes that came and nobody took yet.
-    fn waiting(&self) -> usize {
-        0
-    }
+    fn waiting(&self) -> usize;
 
     /// True while the one who reads it owns the line (`crate::line`).
     fn owned(&self) -> bool {

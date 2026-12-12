@@ -24,7 +24,6 @@ egui = { version = "0.37", features = ["monochrome_emoji_fonts"] }
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
 memmap2 = "0.9"
 mlua = { version = "0.12", features = ["lua54", "vendored", "send"] }
-polling = "3.11"
 pollster = "1.0"
 sys-locale = "0.3"
 fontdb = "0.24"
@@ -118,6 +117,7 @@ serde.workspace = true
 shlex.workspace = true
 clap.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 toml.workspace = true
 uuid.workspace = true
 zyt-config.workspace = true
@@ -150,7 +150,6 @@ winresource.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "net", "io-util", "macros"] }
-zyt-bytes = { workspace = true, features = ["tokio"] }
 egui_kittest = { workspace = true, features = ["eframe"] }
 portable-pty.workspace = true
 serde_yaml_ng.workspace = true

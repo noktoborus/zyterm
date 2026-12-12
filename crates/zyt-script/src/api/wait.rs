@@ -6,22 +6,17 @@
 //! -- ready.line, ready[listener], ready[client], ready.writable[client]
 //! ```
 //!
-//! The sockets are waited for by the multiplexer of the system (`polling`:
-//! epoll, kqueue, IOCP). The line is no socket: it wakes the wait itself when
-//! the device says something ([`crate::Line::set_wake`]). The wait goes in
-//! slices, and the ask to stop is read between them, as every wait of the
-//! host does. A socket that is closed is ready at once, so the script reads
-//! that it is gone.
+//! Poll each socket once per wake. A closed socket is ready for Lua
+//! to observe the close.
 
 use super::{Context, external};
 use crate::error::ScriptError;
 use crate::sockets::Held;
 use mlua::{AnyUserData, Lua, Table, Value};
+use std::future::poll_fn;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-
-/// How long one wait inside a longer one lasts.
-const SLICE: Duration = Duration::from_millis(50);
+use std::task::Poll;
+use std::time::Duration;
 
 /// Builds the function `zyt.wait`.
 pub(crate) fn function(lua: &Lua, context: &Arc<Context>) -> mlua::Result<mlua::Function> {
@@ -49,24 +44,51 @@ fn wait(lua: &Lua, context: &Arc<Context>, how: &Table) -> mlua::Result<Table> {
     take_sockets(how, "sockets", &mut asked, |asked| asked.readable = true)?;
     take_sockets(how, "writable", &mut asked, |asked| asked.writable = true)?;
 
-    let poller = context.poller.clone();
-    if line {
-        let poller = poller.clone();
-        context.line.set_wake(Some(Arc::new(move || {
-            let _ = poller.notify();
-        })));
-    }
-    let added = register(&poller, &asked);
-    let found = match added {
-        Ok(()) => watch(context, &poller, &asked, line, timeout),
-        Err(source) => Err(external(ScriptError::Wait { source })),
-    };
-    unregister(&poller, &asked);
-    if line {
-        context.line.set_wake(None);
-    }
-    let (line_ready, readable, writable, timed_out) = found?;
-
+    let mut readable = vec![false; asked.len()];
+    let mut writable = vec![false; asked.len()];
+    let sockets = poll_fn(|cx| {
+        let mut found = false;
+        for (index, socket) in asked.iter().enumerate() {
+            match &socket.held {
+                Some(Held::Listener(port)) if socket.readable => {
+                    let mut next = port.next.lock().unwrap_or_else(|e| e.into_inner());
+                    if next.is_none()
+                        && let Poll::Ready(client) = port.listener.poll_accept(cx)
+                    {
+                        *next = Some(client?);
+                    }
+                    readable[index] = next.is_some();
+                }
+                Some(Held::Listener(_)) => (),
+                Some(Held::Stream(s)) => {
+                    readable[index] = socket.readable && s.poll_read_ready(cx)?.is_ready();
+                    writable[index] = socket.writable && s.poll_write_ready(cx)?.is_ready();
+                }
+                None => {
+                    readable[index] = socket.readable;
+                    writable[index] = socket.writable;
+                }
+            }
+            found |= readable[index] || writable[index];
+        }
+        if found {
+            Poll::Ready(Ok::<_, std::io::Error>(()))
+        } else {
+            Poll::Pending
+        }
+    });
+    let outcome = context
+        .wait(timeout, async {
+            tokio::select! {
+                biased;
+                result = sockets => result,
+                _ = context.line.readable(), if line => Ok(()),
+            }
+        })?
+        .transpose()
+        .map_err(|source| external(ScriptError::Wait { source }))?;
+    let timed_out = outcome.is_none();
+    let line_ready = line && (context.line.waiting() > 0 || !context.line.is_open());
     let ready = lua.create_table()?;
     ready.set("line", line_ready)?;
     ready.set("timeout", timed_out)?;
@@ -115,82 +137,4 @@ fn take_sockets(
         }
     }
     Ok(())
-}
-
-/// Hands every open socket to the multiplexer, its index as the key.
-///
-/// Every socket added here is deleted by [`unregister`] before the wait
-/// returns, and the `Arc` of [`Asked::held`] keeps it open meanwhile, which is
-/// what `Poller::add` asks of its caller.
-fn register(poller: &polling::Poller, asked: &[Asked]) -> std::io::Result<()> {
-    for (key, socket) in asked.iter().enumerate() {
-        let interest = polling::Event::new(key, socket.readable, socket.writable);
-        let added = match &socket.held {
-            Some(Held::Listener(listener)) => unsafe { poller.add(&**listener, interest) },
-            Some(Held::Stream(stream)) => unsafe { poller.add(&**stream, interest) },
-            None => Ok(()),
-        };
-        added?;
-    }
-    Ok(())
-}
-
-/// Takes every socket back from the multiplexer.
-fn unregister(poller: &polling::Poller, asked: &[Asked]) {
-    for socket in asked {
-        let _ = match &socket.held {
-            Some(Held::Listener(listener)) => poller.delete(&**listener),
-            Some(Held::Stream(stream)) => poller.delete(&**stream),
-            None => Ok(()),
-        };
-    }
-}
-
-/// What a wait found: the line, the sockets ready to read and to write, and
-/// whether the time was up first.
-type Found = (bool, Vec<bool>, Vec<bool>, bool);
-
-/// Waits in slices until something is ready, the time is up or the run is
-/// asked to stop.
-fn watch(
-    context: &Context,
-    poller: &polling::Poller,
-    asked: &[Asked],
-    line: bool,
-    timeout: Option<Duration>,
-) -> mlua::Result<Found> {
-    let deadline = timeout.map(|timeout| Instant::now() + timeout);
-    let mut readable: Vec<bool> = asked
-        .iter()
-        .map(|socket| socket.held.is_none() && socket.readable)
-        .collect();
-    let mut writable: Vec<bool> = asked
-        .iter()
-        .map(|socket| socket.held.is_none() && socket.writable)
-        .collect();
-    let mut events = polling::Events::new();
-    loop {
-        let line_ready = line && (context.line.waiting() > 0 || !context.line.is_open());
-        if line_ready || readable.contains(&true) || writable.contains(&true) {
-            return Ok((line_ready, readable, writable, false));
-        }
-        context.check()?;
-        let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
-        if left.is_some_and(|left| left.is_zero()) {
-            return Ok((false, readable, writable, true));
-        }
-        events.clear();
-        poller
-            .wait(
-                &mut events,
-                Some(left.map_or(SLICE, |left| left.min(SLICE))),
-            )
-            .map_err(|source| external(ScriptError::Wait { source }))?;
-        for event in events.iter() {
-            if event.key < asked.len() {
-                readable[event.key] |= event.readable;
-                writable[event.key] |= event.writable;
-            }
-        }
-    }
 }

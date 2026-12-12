@@ -14,11 +14,11 @@
 //! Every byte is counted here, whoever owns the line.
 
 use crate::journal::{Direction, LineJournal};
-use crate::screen::{Wake, Wire};
+use crate::screen::Wire;
 use crate::session::Moment;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use tokio::sync::Notify;
 
 /// A function that wakes an owner.
 type Ring = Arc<dyn Fn() + Send + Sync>;
@@ -160,7 +160,7 @@ impl Line {
         resize: Resize,
         port: Option<crate::port::ScriptPort>,
     ) -> Arc<RunLine> {
-        let wake = Arc::new(Bell::default());
+        let wake = Arc::new(Notify::new());
         let line = Arc::new(RunLine {
             lease: Lease {
                 line: self.clone(),
@@ -174,7 +174,7 @@ impl Line {
         if holds {
             let mut state = self.state();
             state.owner = Owner::Run;
-            state.run = Some(Arc::new(move || wake.ring()));
+            state.run = Some(Arc::new(move || wake.notify_waiters()));
         }
         line
     }
@@ -259,31 +259,10 @@ impl Wire for Lease {
     }
 }
 
-/// What wakes a run: its own wait, and the wait of `zyt.wait`.
-#[derive(Default)]
-struct Bell {
-    wake: Wake,
-    also: Mutex<Option<Ring>>,
-}
-
-impl Bell {
-    fn ring(&self) {
-        self.wake.ring();
-        let also = self
-            .also
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone();
-        if let Some(also) = also {
-            also();
-        }
-    }
-}
-
 /// The line as a run sees it.
 pub struct RunLine {
     lease: Lease,
-    bell: Arc<Bell>,
+    bell: Arc<Notify>,
     open: AtomicBool,
     resize: Resize,
     port: Option<crate::port::ScriptPort>,
@@ -328,16 +307,10 @@ impl zyt_script::Line for RunLine {
         }
     }
 
-    fn read(&self, into: &mut Vec<u8>, timeout: Duration) {
+    fn read(&self, into: &mut Vec<u8>) {
         into.clear();
-        let deadline = Instant::now() + timeout;
-        while self.is_open() {
+        if self.is_open() {
             self.lease.read_into(into);
-            let left = deadline.saturating_duration_since(Instant::now());
-            if !into.is_empty() || left.is_zero() {
-                return;
-            }
-            self.bell.wake.wait(left);
         }
     }
 
@@ -363,44 +336,25 @@ impl zyt_script::Line for RunLine {
         if self.open.swap(false, Ordering::AcqRel) {
             self.lease.line.give_back();
         }
-        self.bell.wake.ring();
+        self.bell.notify_waiters();
     }
 
-    fn set_wake(&self, wake: Option<Ring>) {
-        *self
-            .bell
-            .also
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = wake;
+    fn incoming(&self) -> &tokio::sync::Notify {
+        &self.bell
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
     use zyt_script::Line as _;
 
-    /// A source that hands over what a test put in it and keeps what was
-    /// written.
-    #[derive(Default)]
-    struct Fake {
-        incoming: Mutex<Vec<u8>>,
-        written: Mutex<Vec<u8>>,
-    }
+    use crate::screen::FakeWire;
 
-    impl Wire for Fake {
-        fn read_into(&self, spare: &mut Vec<u8>) {
-            spare.append(&mut self.incoming.lock().unwrap());
-        }
-
-        fn write(&self, bytes: &[u8]) {
-            self.written.lock().unwrap().extend_from_slice(bytes);
-        }
-    }
-
-    fn line() -> (Arc<Line>, Arc<Fake>) {
+    fn line() -> (Arc<Line>, Arc<FakeWire>) {
         let line = Line::new(Arc::new(|| {}));
-        let fake = Arc::new(Fake::default());
+        let fake = Arc::new(FakeWire::default());
         line.attach(Some(fake.clone()));
         (line, fake)
     }
@@ -421,7 +375,7 @@ mod tests {
         screen.read_into(&mut spare);
         assert!(spare.is_empty(), "the screen reads nothing");
         screen.write(b"key");
-        run.read(&mut spare, Duration::ZERO);
+        run.read(&mut spare);
         assert_eq!(spare, b"for the run");
         run.write(b"from the run");
         assert_eq!(*fake.written.lock().unwrap(), b"from the run");
@@ -441,7 +395,7 @@ mod tests {
         let run = line.run(false, Arc::new(|_, _| false), None);
         fake.incoming.lock().unwrap().extend_from_slice(b"x");
         let mut spare = Vec::new();
-        run.read(&mut spare, Duration::ZERO);
+        run.read(&mut spare);
         assert!(spare.is_empty());
         line.screen().read_into(&mut spare);
         assert_eq!(spare, b"x");
@@ -460,7 +414,13 @@ mod tests {
         });
         let mut spare = Vec::new();
         let started = Instant::now();
-        run.read(&mut spare, Duration::from_secs(5));
+        let line: &dyn zyt_script::Line = run.as_ref();
+        zyt_script::runtime().unwrap().block_on(async {
+            tokio::time::timeout(Duration::from_secs(5), line.readable())
+                .await
+                .unwrap();
+        });
+        run.read(&mut spare);
         pushed.join().unwrap();
         assert_eq!(spare, b"late");
         assert!(started.elapsed() < Duration::from_secs(1));
@@ -477,7 +437,7 @@ mod tests {
         let run = line.run(true, Arc::new(|_, _| false), None);
         run.write(b"ab");
         fake.incoming.lock().unwrap().extend_from_slice(b"c");
-        run.read(&mut spare, Duration::ZERO);
+        run.read(&mut spare);
 
         let counters = line.counters();
         assert_eq!(

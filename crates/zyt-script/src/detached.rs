@@ -7,11 +7,11 @@
 //! caller is told where it stands and decides what to do with it.
 
 use crate::error::{Result, ScriptError};
-use crate::process::{kill_group, shell_command, spawn_thread};
+use crate::process::{shell_command, spawn};
+use crate::registry::{Status, Tracked};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::process::Stdio;
+use std::sync::Arc;
 
 /// How a program that ran beside the line ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,10 +34,9 @@ impl Outcome {
 /// One program running beside the line, with its output in a file.
 #[derive(Debug)]
 pub struct DetachedJob {
-    child: Arc<Mutex<Child>>,
+    child: Option<Tracked>,
     log: PathBuf,
-    outcome: Arc<Mutex<Option<Outcome>>>,
-    cancelled: Arc<AtomicBool>,
+    status: Status,
 }
 
 impl DetachedJob {
@@ -74,43 +73,11 @@ impl DetachedJob {
             .stdout(Stdio::from(file))
             .stderr(Stdio::from(errors));
 
-        let child = command.spawn().map_err(|source| ScriptError::Spawn {
-            command: line.to_string(),
-            source,
-        })?;
-
-        let child = Arc::new(Mutex::new(child));
-        let outcome: Arc<Mutex<Option<Outcome>>> = Arc::new(Mutex::new(None));
-        let cancelled = Arc::new(AtomicBool::new(false));
-
-        spawn_thread("zyt-script-detached", {
-            let child = child.clone();
-            let outcome = outcome.clone();
-            let cancelled = cancelled.clone();
-            move || {
-                let status = wait_for(&child);
-                let ended = if cancelled.load(Ordering::Relaxed) {
-                    Outcome::Cancelled
-                } else {
-                    match status {
-                        Some(0) => Outcome::Done,
-                        code => Outcome::Failed(code),
-                    }
-                };
-                if let Ok(mut slot) = outcome.lock() {
-                    *slot = Some(ended);
-                }
-                if let Some(notify) = notify {
-                    notify();
-                }
-            }
-        })?;
-
+        let child = Tracked::new(spawn(command, line)?, notify)?;
         Ok(Self {
-            child,
             log: log.to_path_buf(),
-            outcome,
-            cancelled,
+            status: child.status.clone(),
+            child: Some(child),
         })
     }
 
@@ -121,7 +88,15 @@ impl DetachedJob {
 
     /// How it ended, or nothing while it is still running.
     pub fn outcome(&self) -> Option<Outcome> {
-        self.outcome.lock().ok().and_then(|slot| *slot)
+        let status = self.status.borrow();
+        let result = status.as_ref()?;
+        if self.is_cancelled() {
+            return Some(Outcome::Cancelled);
+        }
+        Some(match result.as_ref().ok().and_then(|s| s.code()) {
+            Some(0) => Outcome::Done,
+            code => Outcome::Failed(code),
+        })
     }
 
     /// True once the program is gone.
@@ -131,53 +106,21 @@ impl DetachedJob {
 
     /// True once it was asked to stop, whether or not it has.
     pub fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Relaxed)
+        self.child.is_none()
     }
 
-    /// Stops the program and everything it started.
-    ///
-    /// The line runs through a shell, so killing that shell alone would leave
-    /// what it started behind: the whole group is killed. The call waits for
-    /// nothing; the thread that waits for the program reaps it.
-    pub fn cancel(&self) -> Result<()> {
-        if self.is_finished() {
-            return Ok(());
-        }
-        self.cancelled.store(true, Ordering::Relaxed);
-
-        let mut child = self.child.lock().map_err(|_| ScriptError::Finished)?;
-        kill_group(child.id());
-        match child.kill() {
-            Ok(()) => Ok(()),
-            Err(source) if source.kind() == std::io::ErrorKind::InvalidInput => Ok(()),
-            Err(source) => Err(ScriptError::Kill { source }),
+    /// Stops the group. The shared worker collects its exit status.
+    pub fn cancel(&mut self) {
+        if !self.is_finished()
+            && let Some(child) = self.child.take()
+        {
+            child.terminate();
         }
     }
 }
 
 impl Drop for DetachedJob {
     fn drop(&mut self) {
-        let _ = self.cancel();
-    }
-}
-
-/// Waits for the child and answers with its exit code.
-///
-/// The handle is shared with whoever may cancel the job, so it is held for the
-/// one question and let go again between two of them: a lock held across the
-/// wait would keep a cancel waiting for the very program it wants to stop.
-fn wait_for(child: &Arc<Mutex<Child>>) -> Option<i32> {
-    loop {
-        let status = {
-            let Ok(mut guard) = child.lock() else {
-                return None;
-            };
-            guard.try_wait()
-        };
-        match status {
-            Ok(Some(status)) => return status.code(),
-            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
-            Err(_) => return None,
-        }
+        self.cancel();
     }
 }

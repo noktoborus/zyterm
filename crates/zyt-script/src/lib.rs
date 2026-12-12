@@ -37,6 +37,7 @@ mod quote;
 mod registry;
 mod run;
 mod runner;
+mod runtime;
 mod search;
 mod sockets;
 mod target;
@@ -59,6 +60,7 @@ pub use quote::{quote_for_shell, quote_posix};
 pub use registry::{ProcId, ProcessRegistry};
 pub use run::ScriptRun;
 pub use runner::{JobId, JobRunner, JobState};
+pub use runtime::runtime;
 pub use search::{
     Entry, Library, Problem, SCRIPTS, default_roots, executable_dir, shipped_dirs, system_dirs,
     user_dirs,

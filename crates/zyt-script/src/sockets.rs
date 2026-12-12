@@ -12,18 +12,28 @@
 //! a connection nobody reads.
 
 use std::collections::BTreeMap;
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::Mutex;
+use tokio::net::{TcpListener, TcpStream};
 
 /// Number of a socket of this script, handed out in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct SocketId(pub u64);
 
+/// Polling a Tokio listener accepts one connection. Keep it until Lua
+/// takes it, even when the script waits again first.
+#[derive(Debug)]
+pub(crate) struct Listening {
+    pub listener: TcpListener,
+    pub next: Mutex<Option<(TcpStream, SocketAddr)>>,
+}
+
 /// One socket, shared with the call that is using it at the moment.
 #[derive(Debug, Clone)]
 pub(crate) enum Held {
     /// A port waiting for connections.
-    Listener(Arc<TcpListener>),
+    Listener(Arc<Listening>),
     /// One connection.
     Stream(Arc<TcpStream>),
 }
@@ -49,28 +59,19 @@ impl SocketRegistry {
         id
     }
 
-    /// The socket of that number, while it is open.
-    ///
-    /// It is handed out shared, so the call using it holds no lock while it
-    /// waits; a socket closed meanwhile is shut under that call, which then
-    /// ends at once.
+    /// Shares a socket with an interruptible wait.
     pub fn get(&self, id: SocketId) -> Option<Held> {
         self.held.get(&id).cloned()
     }
 
     /// Closes one of them.
     pub fn close(&mut self, id: SocketId) {
-        if let Some(socket) = self.held.remove(&id) {
-            shut(&socket);
-        }
+        self.held.remove(&id);
     }
 
-    /// Closes every one of them, the newest first: a connection goes before
-    /// the port it came through.
+    /// The run interrupts pending waits before releasing its sockets.
     pub fn close_all(&mut self) {
-        while let Some((_, socket)) = self.held.pop_last() {
-            shut(&socket);
-        }
+        self.held.clear();
     }
 
     /// How many are open.
@@ -80,28 +81,11 @@ impl SocketRegistry {
     }
 }
 
-impl Drop for SocketRegistry {
-    fn drop(&mut self) {
-        self.close_all();
-    }
-}
-
-/// Shuts a socket for whoever still holds it.
-///
-/// A connection is shut both ways, so a call reading or writing it at this
-/// moment returns instead of waiting out its slice. A port has no such call;
-/// it is closed when the last call using it lets go, which is one slice of
-/// waiting at most.
-fn shut(socket: &Held) {
-    if let Held::Stream(stream) = socket {
-        let _ = stream.shutdown(Shutdown::Both);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Read;
+    use std::net::{TcpListener, TcpStream};
 
     #[test]
     fn closing_all_shuts_a_connection_for_the_other_end() {
@@ -111,7 +95,15 @@ mod tests {
         let (accepted, _) = listener.accept().expect("accept");
 
         let mut registry = SocketRegistry::new();
-        registry.adopt(Held::Listener(Arc::new(listener)));
+        let _scope = crate::runtime().unwrap().enter();
+        listener.set_nonblocking(true).unwrap();
+        accepted.set_nonblocking(true).unwrap();
+        let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+        let accepted = tokio::net::TcpStream::from_std(accepted).unwrap();
+        registry.adopt(Held::Listener(Arc::new(Listening {
+            listener,
+            next: Mutex::default(),
+        })));
         let id = registry.adopt(Held::Stream(Arc::new(accepted)));
         assert_eq!(registry.len(), 2);
 

@@ -15,13 +15,13 @@ name = "zyt-script"
 path = "src/main.rs"
 
 [dependencies]
-zyt-bytes.workspace = true
+zyt-bytes = { workspace = true, features = ["tokio"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "process", "time", "net", "io-util", "macros"] }
 base64.workspace = true
 clap.workspace = true
 log.workspace = true
 md-5.workspace = true
 mlua.workspace = true
-polling.workspace = true
 portable-pty.workspace = true
 serde.workspace = true
 serde_yaml_ng.workspace = true

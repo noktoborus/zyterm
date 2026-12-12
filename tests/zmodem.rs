@@ -515,47 +515,11 @@ fn a_transfer_stopped_midway_leaves_the_device_at_its_shell() {
     let here = case.root.join("long.bin");
     std::fs::write(&here, pattern(8 * 1024 * 1024, 253)).expect("written");
 
-    let line = console_shell_in(Some(&case.device));
-    let said = Said::answering(&[]);
-    let cancel = zyt_script::Cancel::new();
-    let mut running = zmodem(Direction::Send, std::slice::from_ref(&here))
-        .start(line.clone(), said.clone(), cancel.clone())
-        .expect("the script loads");
-
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
-    while !said
-        .progress
-        .lock()
-        .expect("it is not held")
-        .iter()
-        .any(|progress| matches!(progress, zyt_script::Progress::Share(share) if *share > 0))
-    {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the transfer never moved"
-        );
-        assert!(!running.tick(), "it ended before it was stopped");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    running.cancel();
-    let outcome = fish::finish(&mut running, Duration::from_secs(30));
-    assert_eq!(outcome, Outcome::Cancelled);
-
-    std::thread::sleep(Duration::from_secs(1));
-    let mut heard = Vec::new();
-    let mut spare = Vec::new();
-    line.read(&mut spare, Duration::from_millis(200));
-    line.write(b"echo al''ive\r");
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    while !String::from_utf8_lossy(&heard).contains("alive") {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the shell did not come back: {:?}",
-            String::from_utf8_lossy(&heard)
-        );
-        line.read(&mut spare, Duration::from_millis(100));
-        heard.extend_from_slice(&spare);
-    }
+    fish::stopped_midway(
+        &case.device,
+        zmodem(Direction::Send, std::slice::from_ref(&here)),
+        &[],
+    );
 }
 
 #[test]
@@ -590,48 +554,11 @@ fn a_receive_stopped_midway_leaves_the_device_at_its_shell() {
     let case = Case::new("zmodem-cancel-receive");
     std::fs::write(case.device.join("long.bin"), pattern(8 * 1024 * 1024, 251)).expect("written");
 
-    let line = console_shell_in(Some(&case.device));
-    let said = Said::answering(&receiving("offered", false, "sz -b long.bin"));
-    let mut running = zmodem(Direction::Receive, std::slice::from_ref(&case.back))
-        .start(line.clone(), said.clone(), zyt_script::Cancel::new())
-        .expect("the script loads");
-
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
-    while !said
-        .progress
-        .lock()
-        .expect("it is not held")
-        .iter()
-        .any(|progress| matches!(progress, zyt_script::Progress::Share(share) if *share > 0))
-    {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the transfer never moved"
-        );
-        assert!(!running.tick(), "it ended before it was stopped");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    running.cancel();
-    assert_eq!(
-        fish::finish(&mut running, Duration::from_secs(30)),
-        Outcome::Cancelled
+    fish::stopped_midway(
+        &case.device,
+        zmodem(Direction::Receive, std::slice::from_ref(&case.back)),
+        &receiving("offered", false, "sz -b long.bin"),
     );
-
-    std::thread::sleep(Duration::from_secs(1));
-    let mut spare = Vec::new();
-    line.read(&mut spare, Duration::from_millis(200));
-    line.write(b"echo al''ive\r");
-    let mut heard = Vec::new();
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    while !String::from_utf8_lossy(&heard).contains("alive") {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the shell did not come back: {:?}",
-            String::from_utf8_lossy(&heard)
-        );
-        line.read(&mut spare, Duration::from_millis(100));
-        heard.extend_from_slice(&spare);
-    }
 }
 
 /// The answers of the receiving form for one file the device is told to send,
