@@ -376,12 +376,17 @@ fn a_device_holding_nothing_is_said_rather_than_walked() {
 /// itself, and why the protocol of `shell-transfer` encodes instead.
 #[test]
 fn a_program_handed_to_the_line_carries_the_file_itself() {
-    let root = workspace("attached");
+    carry_file("attached", "");
+    carry_file("partial", "last line");
+}
+
+fn carry_file(case: &str, tail: &str) {
+    let root = workspace(case);
     let here = root.join("one.txt");
     let text: String = (0..40)
         .map(|at| format!("line {at} of a file a console can carry\n"))
         .collect();
-    let bytes = text.into_bytes();
+    let bytes = (text + tail).into_bytes();
     std::fs::write(&here, &bytes).expect("written");
     let there = made(&root, "device");
 

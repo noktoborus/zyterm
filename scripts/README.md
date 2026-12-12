@@ -192,8 +192,8 @@ return {
 The manifest names entries and nothing else. What a run carries the script
 asks for with `zyt.ui.pick` — `file`, `files`, `directory`, `directories` or
 `save` — before its form; a key it leaves the device with it sends itself
-(`zyt.line.write_key`), as `cat-file` ends `cat` with `ctrl+c`, and again from
-`cleanup` when the run is stopped. An entry the manifest
+(`zyt.line.write_key`), as `cat-file` ends `cat` with `ctrl+d` on a console in
+canonical mode. Its `cleanup` sends `ctrl+c` on cancellation. An entry the manifest
 leaves out is one the script does not offer; one it names without a function
 of that name, or with anything under it — `target` and `finish` of an older
 manifest — is a script left out of the list, with the log saying why.
