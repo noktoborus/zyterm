@@ -94,11 +94,17 @@ window off the screen ──► main: exit::finish ──► done, or exit::LIMI
 - Nothing on the way out waits with no limit: no `join` and no wait in a
   `Drop` that has none.
 - The script goes first, then its line, then the source (`session::Leaving`).
-- Programs of scripts and consoles are killed by group; nobody waits for them.
+- Each console and script stops its own programs. This keeps shutdown
+  simple and avoids tracking a second list of processes for the window.
+  ZYTerm creates no window-wide cgroup or Windows job object.
+- On Linux a signal reaches only the targeted process group. A descendant
+  that changed groups can survive the window.
+- On Windows the console stops its main process and closes ConPTY.
+  Each script has its own job object (see `docs/scripts.md`).
 - A port is emptied before it is closed, so the close does not wait for the
   line (`crates/zyt-serial/README.md`, *Stop*).
 - What is left when the limit is up, the system closes: descriptors, sockets,
-  ports; on Windows the job object kills the programs of a script.
+  ports and job handles.
 
 ## Data path
 
