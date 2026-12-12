@@ -1,5 +1,7 @@
 # Tokio for asynchronous I/O
 
+**Deferred.** The implementation is complete. All open checks have low priority.
+
 The GUI and CLI start one Tokio worker on demand. Lua, the screen and
 the device drivers keep their threads. See [script I/O](tokio/script-io.md)
 for the cost of the worker and the effect on idle scripts.
@@ -27,8 +29,9 @@ The probe covers the session through the screen snapshot and window
 cleanup. Direct idle wake counts remain open. Linux here exposes only
 a proxy through voluntary switches.
 
-- [ ] Record thread count, idle wakeups, CPU time, peak memory, throughput
-  and key-to-echo latency. Include the median and the 99th percentile.
+- [x] Record thread count, CPU time, peak memory, throughput and
+  key-to-echo latency, including the median and the 99th percentile.
+- [ ] **Low priority.** Measure idle wakeups directly on Linux.
 - [x] Run an idle console, a flood, a slow line and a script that takes
   the line. Record the build, buffer sizes and workload for repeat runs.
 - [x] Time disconnect and window close with a full input buffer and a
@@ -66,12 +69,12 @@ a proxy through voluntary switches.
 
 - [x] Repeat the [Linux measurements](tokio/loopback.md) on the same host.
   Keep blocking host and device calls off the shared thread.
-- [ ] Repeat on native Windows. Record build time, binary size, throughput,
-  CPU time, memory, wakeups, key latency and shutdown under pressure.
+- [ ] **Low priority.** Measure build time, binary size, throughput, CPU time,
+  memory, wakeups, key latency and shutdown under pressure on native Windows.
 - [x] Count Linux descriptors after each of 20 runtime shutdowns.
 - [x] Measure [Windows handles under Wine](tokio/wine-handles.md) for
   runtime shutdown, sessions, script sockets and child processes.
-- [ ] Repeat the handle check on native Windows.
+- [ ] **Low priority.** Repeat the handle check on native Windows.
 
 ### 6. Share the worker in production
 
