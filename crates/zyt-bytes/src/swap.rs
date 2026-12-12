@@ -1,7 +1,7 @@
 //! The buffer one thread fills and another swaps out.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 /// Byte buffer filled by one side and swapped out by the other.
@@ -37,6 +37,10 @@ pub struct ByteSwap {
     ready: Condvar,
     room: Condvar,
     size: AtomicUsize,
+    #[cfg(feature = "tokio")]
+    data_ready: tokio::sync::Notify,
+    #[cfg(feature = "tokio")]
+    space_ready: tokio::sync::Notify,
 }
 
 impl ByteSwap {
@@ -44,9 +48,8 @@ impl ByteSwap {
     pub fn with_size(bytes: usize) -> Arc<Self> {
         Arc::new(Self {
             filled: Mutex::new(Vec::with_capacity(bytes)),
-            ready: Condvar::new(),
-            room: Condvar::new(),
             size: AtomicUsize::new(bytes),
+            ..Self::default()
         })
     }
 
@@ -54,9 +57,7 @@ impl ByteSwap {
     pub fn with_capacity(capacity: usize) -> Arc<Self> {
         Arc::new(Self {
             filled: Mutex::new(Vec::with_capacity(capacity)),
-            ready: Condvar::new(),
-            room: Condvar::new(),
-            size: AtomicUsize::new(0),
+            ..Self::default()
         })
     }
 
@@ -70,10 +71,13 @@ impl ByteSwap {
     /// because somebody asked for a size and not because bytes arrived.
     pub fn set_size(&self, bytes: usize) {
         if let Ok(mut filled) = self.filled.lock() {
+            if self.size() == bytes {
+                return;
+            }
             self.size.store(bytes, Ordering::Relaxed);
             fit(&mut filled, bytes);
         }
-        self.room.notify_all();
+        self.wake_producer();
     }
 
     /// The size in force, or zero when there is no limit.
@@ -146,9 +150,13 @@ impl ByteSwap {
             return;
         }
         if let Ok(mut filled) = self.filled.lock() {
+            let was_empty = filled.is_empty();
             filled.extend_from_slice(data);
+            if !was_empty {
+                return;
+            }
         }
-        self.ready.notify_all();
+        self.wake_consumer();
     }
 
     /// Reads into the buffer with `read`, as much as fits, and appends what it
@@ -186,13 +194,9 @@ impl ByteSwap {
     /// second of the two buffers here, at the one moment it holds nothing.
     pub fn take_into(&self, spare: &mut Vec<u8>) {
         spare.clear();
-        if let Ok(mut filled) = self.filled.lock() {
-            if !filled.is_empty() {
-                std::mem::swap(&mut *filled, spare);
-            }
-            fit(&mut filled, self.size.load(Ordering::Relaxed));
+        if let Ok(filled) = self.filled.lock() {
+            self.take(filled, spare);
         }
-        self.room.notify_all();
     }
 
     /// Waits until bytes are available or the timeout expires, then exchanges
@@ -208,19 +212,61 @@ impl ByteSwap {
                 Err(_) => return,
             }
         }
-        if !filled.is_empty() {
-            std::mem::swap(&mut *filled, spare);
-        }
-        fit(&mut filled, self.size.load(Ordering::Relaxed));
-        self.room.notify_all();
+        self.take(filled, spare);
     }
 
-    /// Wakes a thread waiting in [`ByteSwap::take_into_wait`] or for room in
-    /// [`ByteSwap::fill`], which is how a side that is ending says so to
-    /// whoever is waiting on it.
-    pub fn wake(&self) {
+    fn take(&self, mut filled: MutexGuard<'_, Vec<u8>>, spare: &mut Vec<u8>) {
+        if filled.is_empty() {
+            return;
+        }
+        std::mem::swap(&mut *filled, spare);
+        fit(&mut filled, self.size());
+        drop(filled);
+        self.wake_producer();
+    }
+
+    fn wake_consumer(&self) {
         self.ready.notify_all();
+        #[cfg(feature = "tokio")]
+        self.data_ready.notify_waiters();
+    }
+
+    fn wake_producer(&self) {
         self.room.notify_all();
+        #[cfg(feature = "tokio")]
+        self.space_ready.notify_waiters();
+    }
+
+    /// Waits for bytes without taking them. A wake can return false.
+    /// Dropping the future leaves the bytes in the buffer.
+    #[cfg(feature = "tokio")]
+    pub async fn wait_for_data(&self) -> bool {
+        let notified = self.data_ready.notified();
+        if !self.is_empty() {
+            return true;
+        }
+        notified.await;
+        !self.is_empty()
+    }
+
+    /// Returns how many bytes the next read may take, or `usize::MAX` without
+    /// a limit. A wake can return zero. Push all bytes read even after a resize.
+    #[cfg(feature = "tokio")]
+    pub async fn wait_for_space(&self) -> usize {
+        let notified = self.space_ready.notified();
+        let room = self.room();
+        if room > 0 {
+            return room;
+        }
+        notified.await;
+        self.room()
+    }
+
+    /// Wakes current blocking and async waits on both sides.
+    /// The caller keeps the stop flag. A wake is not saved for a later wait.
+    pub fn wake(&self) {
+        self.wake_consumer();
+        self.wake_producer();
     }
 
     /// Bytes waiting for the consumer.
@@ -236,9 +282,12 @@ impl ByteSwap {
     /// Drops everything waiting.
     pub fn clear(&self) {
         if let Ok(mut filled) = self.filled.lock() {
+            if filled.is_empty() {
+                return;
+            }
             filled.clear();
         }
-        self.room.notify_all();
+        self.wake_producer();
     }
 }
 
