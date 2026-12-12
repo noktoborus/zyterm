@@ -9,7 +9,32 @@ Wine 11.0 required a test copy of `portable-pty` with cursor inheritance off.
 
 ## Ctrl+Z stops input
 
-Reported on Windows. The program and the need for Enter are unknown.
+Reported with Codex in Docker on Windows. Check whether the client was
+Windows `docker.exe` or Linux `docker` inside WSL.
+
+### Docker CLI test
+
+On Wine 11.0, run Windows Docker CLI 29.10.2 with `exec -it dummy codex`.
+A local test server accepts the Engine API calls and records the input.
+No container or Codex runs in this test. Both a direct ConPTY test and
+`zyt-pty` with the cursor workaround above gave the same result.
+
+| Input | Server received | Output still arrived |
+| --- | --- | --- |
+| A then Q | A then Q | Yes |
+| Ctrl+Z then Q | EOF before Q, without Enter | Yes |
+
+[Go console input](https://go.dev/src/internal/poll/fd_windows.go)
+treats a leading `0x1a` as EOF. The
+[Docker client](https://github.com/docker/cli/blob/v29.10.2/cli/command/container/hijack.go)
+closes the write side when input copying ends. The session was still
+running with no bytes queued in `zyt-pty`.
+
+Repeat on Windows with the real Engine. Compare the same session through
+a Linux Docker client in WSL. If Ctrl+Z reaches Unix Codex, it can suspend
+itself with SIGTSTP. Check for a shell prompt and try `fg` in that shell.
+
+### Other input paths
 
 | Path | What the code does |
 |---|---|
