@@ -69,8 +69,8 @@ impl ByteSwap {
     /// that take the bytes allocates either of them, and all of them happen
     /// because somebody asked for a size and not because bytes arrived.
     pub fn set_size(&self, bytes: usize) {
-        self.size.store(bytes, Ordering::Relaxed);
         if let Ok(mut filled) = self.filled.lock() {
+            self.size.store(bytes, Ordering::Relaxed);
             fit(&mut filled, bytes);
         }
         self.room.notify_all();
@@ -118,18 +118,21 @@ impl ByteSwap {
     /// waiting thread can look at whether it is still wanted instead of waiting
     /// on a window that may never take another byte.
     fn wait_for_room(&self, timeout: Duration) -> bool {
-        let size = self.size();
-        if size == 0 {
+        if self.size() == 0 {
             return true;
         }
         let Ok(filled) = self.filled.lock() else {
             return true;
         };
-        if filled.len() < size {
+        let has_room = |len| {
+            let size = self.size();
+            size == 0 || len < size
+        };
+        if has_room(filled.len()) {
             return true;
         }
         match self.room.wait_timeout(filled, timeout) {
-            Ok((filled, _)) => filled.len() < size,
+            Ok((filled, _)) => has_room(filled.len()),
             Err(_) => true,
         }
     }
@@ -389,6 +392,23 @@ mod tests {
             "and there is room again"
         );
         assert!(!swap.is_full());
+    }
+
+    #[test]
+    fn resizing_a_full_buffer_wakes_the_producer() {
+        for size in [8, 0] {
+            let swap = ByteSwap::with_size(4);
+            swap.push(b"abcd");
+            let other = swap.clone();
+            let resize = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(20));
+                other.set_size(size);
+            });
+            let started = std::time::Instant::now();
+            assert!(swap.wait_for_room(Duration::from_secs(5)));
+            assert!(started.elapsed() < Duration::from_secs(1));
+            resize.join().unwrap();
+        }
     }
 
     /// The producer waiting on a full buffer is let on the moment the consumer
