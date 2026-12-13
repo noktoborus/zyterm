@@ -13,7 +13,6 @@
 
 ## Work
 
-- [ ] Pin the revision with `auto_group` and `MenuItem::group` after publication.
 - [ ] Vary font size and scale. Check the empty list.
 - [ ] Check mouse navigation, search and Back. Test a port removal
   and a late engine reply during navigation. Select containers with
