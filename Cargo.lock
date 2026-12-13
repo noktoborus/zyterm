@@ -1475,7 +1475,7 @@ dependencies = [
 [[package]]
 name = "egui-plate-menu"
 version = "2.0.0"
-source = "git+https://github.com/noktoborus/egui-plate-menu?rev=bafdfcab22250dab0cf48f435cf15d568692945c#bafdfcab22250dab0cf48f435cf15d568692945c"
+source = "git+https://github.com/noktoborus/egui-plate-menu?rev=41066f7b50a603b170ea8f2942d1f9c466f86707#41066f7b50a603b170ea8f2942d1f9c466f86707"
 dependencies = [
  "base64 0.23.1",
  "egui",

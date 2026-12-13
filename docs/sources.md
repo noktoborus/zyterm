@@ -4,7 +4,9 @@ The source menu shows one list when its rows fit in half the window height.
 Longer lists split into submenus for serial ports, consoles, Docker and
 Podman. Each group shows its count. A single group stays in one list.
 
-Type at any level to search all sources. Escape clears the search.
+At the top, typing searches all sources. Inside a group, it searches
+only that group. When the list fits again, the same query searches all
+sources and keeps the selected source. Escape clears the search.
 With no search, Escape or the back row returns to the parent menu.
 
 The menu can change layout when the window size, font or source list

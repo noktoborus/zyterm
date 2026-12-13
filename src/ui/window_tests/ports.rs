@@ -255,9 +255,15 @@ fn removing_a_selected_port_never_opens_its_neighbor() {
     assert_eq!(w.harness.state().menu.level(), ["sources.consoles"]);
     w.harness.event(egui::Event::Text("ttyACM".into()));
     w.harness.run_steps(3);
+    assert!(!w.shows("/dev/ttyACM0"));
+    w.harness.set_size(egui::vec2(1000.0, 1300.0));
+    w.harness.run_steps(3);
     assert!(w.shows("/dev/ttyACM0"));
     assert!(w.shows("/dev/ttyACM1"));
-    assert!(w.harness.state().menu.selected().is_some());
+    assert!(w.harness.state().menu.level().is_empty());
+    w.harness.key_press(egui::Key::ArrowDown);
+    w.harness.run_steps(2);
+    assert_eq!(w.harness.state().menu.selected(), Some(0));
     let app = w.harness.state_mut();
     app.ports.remove(0);
     app.menu.refill(crate::ui::connect::items(app)).unwrap();
@@ -267,4 +273,37 @@ fn removing_a_selected_port_never_opens_its_neighbor() {
     assert!(!w.shows("/dev/ttyACM0"));
     assert!(w.shows("/dev/ttyACM1"));
     assert_eq!(w.harness.state().session.port_path(), Some("/dev/fake"));
+}
+
+#[test]
+fn resizing_a_source_search_keeps_the_selected_port() {
+    let mut w = window();
+    let app = w.harness.state_mut();
+    app.ports = (0..16)
+        .map(|i| lilygo(&format!("/dev/ttyACM{i}"), "UART"))
+        .collect();
+    let mut console = crate::consoles::default_console();
+    console.program = "ttyACM7-console".into();
+    app.consoles = vec![console];
+    app.menu.open(crate::ui::connect::items(app)).unwrap();
+    w.harness.run_steps(3);
+    w.harness
+        .get_by_label(&rust_i18n::t!("ports.group"))
+        .click();
+    w.harness.run_steps(3);
+    w.harness.event(egui::Event::Text("ttyACM7".into()));
+    w.harness.run_steps(3);
+    assert!(w.shows("/dev/ttyACM7"));
+    assert!(!w.shows("ttyACM7-console"));
+    w.harness.set_size(egui::vec2(1000.0, 1300.0));
+    w.harness.run_steps(3);
+    assert!(w.shows("ttyACM7-console"));
+    assert!(!w.shows("/dev/ttyACM0"));
+    w.harness.set_size(egui::vec2(1000.0, 640.0));
+    w.harness.run_steps(3);
+    assert_eq!(w.harness.state().menu.level(), ["sources.ports"]);
+    assert!(!w.shows("ttyACM7-console"));
+    w.harness.key_press(egui::Key::Enter);
+    w.harness.run_steps(3);
+    assert_eq!(w.harness.state().session.port_path(), Some("/dev/ttyACM7"));
 }
