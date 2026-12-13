@@ -1,5 +1,9 @@
 # Profile settings
 
+ZYTerm owns form answers and their storage. A plugin can only request
+input through a [form](plugins.md#form-requests). Apply this rule to
+Docker and Podman commands too.
+
 Discuss how to make profiles easier to configure and how to save their
 settings. Include both problems with Docker and Podman in this discussion.
 
