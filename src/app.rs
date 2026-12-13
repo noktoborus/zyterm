@@ -644,7 +644,9 @@ impl App {
             theme,
             dispatcher,
             registry: build_registry(),
-            menu: egui_plate_menu::PlateMenu::new().with_beside(egui_plate_menu::Beside::Answers),
+            menu: egui_plate_menu::PlateMenu::new()
+                .auto_group(0.5)
+                .with_beside(egui_plate_menu::Beside::Answers),
             history: crate::history::Cache::default(),
             tasks: zyt_files::TaskRunner::new(),
             jobs: zyt_script::JobRunner::new(),

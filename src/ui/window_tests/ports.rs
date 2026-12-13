@@ -145,3 +145,39 @@ fn a_notification_names_the_port() {
         (crate::WINDOW_TITLE.to_string(), "built".to_string())
     );
 }
+
+#[test]
+fn long_source_lists_group_only_when_types_differ() {
+    let mut w = window();
+    let app = w.harness.state_mut();
+    app.ports = (0..24)
+        .map(|i| lilygo(&format!("/dev/ttyACM{i}"), "UART"))
+        .collect();
+    app.consoles.clear();
+    app.menu.open(crate::ui::connect::items(app)).unwrap();
+    w.harness.run_steps(3);
+    assert!(w.shows("/dev/ttyACM0"));
+    let app = w.harness.state_mut();
+    app.consoles.push(crate::consoles::default_console());
+    app.menu.refill(crate::ui::connect::items(app)).unwrap();
+    w.harness.run_steps(3);
+    assert!(!w.shows("/dev/ttyACM0"));
+    assert!(w.harness.state().menu.holds("sources.ports"));
+    assert!(w.harness.state().menu.holds("sources.consoles"));
+    if let Ok(dir) = std::env::var("ZYTERM_SHOT_DIR") {
+        w.harness
+            .render()
+            .unwrap()
+            .save(std::path::Path::new(&dir).join("source-groups.png"))
+            .unwrap();
+    }
+    w.harness.key_press(egui::Key::ArrowDown);
+    w.harness.run_steps(2);
+    w.harness.key_press(egui::Key::Enter);
+    w.harness.run_steps(3);
+    assert_eq!(w.harness.state().menu.level(), ["sources.ports"]);
+    assert!(w.shows("/dev/ttyACM0"));
+    w.harness.key_press(egui::Key::Escape);
+    w.harness.run_steps(2);
+    assert!(w.harness.state().menu.level().is_empty());
+}

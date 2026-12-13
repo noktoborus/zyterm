@@ -69,9 +69,17 @@ pub fn items(app: &App) -> Vec<MenuItem> {
 
     let mut items: Vec<_> = entries
         .iter()
-        .map(|entry| item(app, entry))
+        .map(|entry| {
+            let item = item(app, entry);
+            if entry.key.console().is_some() {
+                item.group("sources.consoles", t!("ports.consoles"))
+            } else {
+                item.group("sources.ports", t!("ports.group"))
+            }
+        })
         .chain(app.containers.entries().map(|target| {
             MenuItem::new(target.key(), &target.name)
+                .group(format!("sources.{}", target.engine), target.engine)
                 .detail(target.engine)
                 .search(target.engine)
                 .choosable(true)

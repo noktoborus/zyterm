@@ -804,6 +804,12 @@ ask.connect:
 ask.settings:
   en: Connection settings
   ru: Настройка подключения
+ports.group:
+  en: "Serial ports"
+  ru: "Последовательные порты"
+ports.consoles:
+  en: "Consoles"
+  ru: "Консоли"
 ports.hidden:
   en: "%{count} port(s) hidden: no permission to open them"
   ru: "Скрыто портов: %{count} — нет прав на открытие"

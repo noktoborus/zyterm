@@ -1,5 +1,9 @@
 # Sources
 
+The source menu shows one list when its rows fit in half the window height.
+Longer lists split into submenus for serial ports, consoles, Docker and
+Podman. Each group shows its count. A single group stays in one list.
+
 ## Container discovery
 
 The source menu lists running containers after the saved sources.
