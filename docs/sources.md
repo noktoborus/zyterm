@@ -4,6 +4,13 @@ The source menu shows one list when its rows fit in half the window height.
 Longer lists split into submenus for serial ports, consoles, Docker and
 Podman. Each group shows its count. A single group stays in one list.
 
+Type at any level to search all sources. Escape clears the search.
+With no search, Escape or the back row returns to the parent menu.
+
+The menu can change layout when the window size, font or source list
+changes. It follows the selected source by ID. If the source disappears,
+Enter cannot open a different source in its place.
+
 ## Container discovery
 
 The source menu lists running containers after the saved sources.

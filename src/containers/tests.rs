@@ -266,3 +266,51 @@ fn refused_connection_and_lost_start_are_not_retried() {
     wait(|| discovery.update());
     assert_eq!(discovery.entries().count(), 0);
 }
+
+#[test]
+fn late_podman_reply_keeps_docker_selected_and_both_names_open() {
+    use egui_kittest::kittest::Queryable;
+    for engine in ["Docker", "Podman"] {
+        let mut w = window();
+        let docker = Server::new();
+        let podman = Server::new();
+        let app = w.harness.state_mut();
+        app.containers = Discovery(vec![
+            Engine::new("Docker", docker.path.clone()),
+            Engine::new("Podman", podman.path.clone()),
+        ]);
+        app.open_source_menu();
+        w.harness.run_steps(2);
+        docker.version();
+        docker.list();
+        w.step_until("Docker entry", |w| w.shows("shared"));
+        w.harness.key_press(egui::Key::End);
+        w.harness.run_steps(2);
+        podman.version();
+        let mut rows = vec![serde_json::json!({"Id":"abc","Names":["/shared"],"State":"running"})];
+        rows.extend((0..16).map(|i| serde_json::json!({"Id":format!("z{i}"),"State":"running"})));
+        podman.reply(
+            "GET /v1.44/containers/json",
+            &serde_json::to_string(&rows).unwrap(),
+        );
+        w.step_until("Docker submenu", |w| {
+            w.harness.state().menu.level() == ["sources.Docker"]
+        });
+        if engine == "Podman" {
+            w.harness.key_press(egui::Key::Escape);
+            w.harness.run_steps(3);
+            w.harness.get_by_label("Podman").click();
+            w.harness.run_steps(3);
+            w.harness.get_by_label("shared").click();
+        } else {
+            w.harness.key_press(egui::Key::Enter);
+        }
+        w.harness.run_steps(3);
+        let ask = w.harness.state().ui.ask.as_ref().unwrap();
+        let crate::app::AskSource::Container(target) = &ask.source else {
+            panic!("expected a container");
+        };
+        assert_eq!(target.engine, engine);
+        assert_eq!(target.id, "abc");
+    }
+}

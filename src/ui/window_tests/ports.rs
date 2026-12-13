@@ -181,3 +181,90 @@ fn long_source_lists_group_only_when_types_differ() {
     w.harness.run_steps(2);
     assert!(w.harness.state().menu.level().is_empty());
 }
+
+#[test]
+fn empty_sources_offer_a_rescan() {
+    let mut w = window();
+    let app = w.harness.state_mut();
+    app.ports.clear();
+    app.consoles.clear();
+    app.menu.open(crate::ui::connect::items(app)).unwrap();
+    w.harness.run_steps(3);
+    let console = crate::consoles::default_console();
+    crate::consoles::save(&w.harness.state().store, &console).unwrap();
+    w.harness.get_by_label(&rust_i18n::t!("exec.empty")).click();
+    w.harness.run_steps(3);
+    assert!(
+        w.harness
+            .state()
+            .menu
+            .holds(&format!("source:{}", console.key()))
+    );
+    assert!(!w.harness.state().menu.holds("sources.refresh"));
+}
+
+#[test]
+fn source_groups_follow_font_size_and_scale() {
+    let mut w = window();
+    let ctx = w.harness.ctx.clone();
+    let app = w.harness.state_mut();
+    app.ports = (0..7)
+        .map(|i| lilygo(&format!("/dev/ttyACM{i}"), "UART"))
+        .collect();
+    app.consoles = vec![crate::consoles::default_console()];
+    app.menu.open(crate::ui::connect::items(app)).unwrap();
+    w.harness.run_steps(3);
+    assert!(w.shows("/dev/ttyACM0"));
+    let app = w.harness.state_mut();
+    app.settings.interface_font_size *= 2.0;
+    app.apply_interface_size(&ctx);
+    w.harness.run_steps(3);
+    assert!(w.harness.state().menu.holds("sources.ports"));
+    w.harness.set_pixels_per_point(1.5);
+    w.harness.run_steps(3);
+    assert!(w.harness.state().menu.holds("sources.ports"));
+    w.harness.set_size(egui::vec2(1000.0, 1200.0));
+    w.harness.run_steps(4);
+    assert!(w.shows("/dev/ttyACM0"));
+}
+
+#[test]
+fn removing_a_selected_port_never_opens_its_neighbor() {
+    let mut w = window();
+    let app = w.harness.state_mut();
+    app.ports = (0..16)
+        .map(|i| lilygo(&format!("/dev/ttyACM{i}"), "UART"))
+        .collect();
+    app.consoles = vec![crate::consoles::default_console()];
+    app.menu.open(crate::ui::connect::items(app)).unwrap();
+    w.harness.run_steps(3);
+    let ports = rust_i18n::t!("ports.group");
+    w.harness.get_by_label(&ports).click();
+    w.harness.run_steps(3);
+    assert!(w.shows("/dev/ttyACM0"));
+    let back = format!("‹ {ports}");
+    w.harness.get_by_label(&back).hover();
+    w.harness.run_steps(3);
+    w.harness.get_by_label(&back).click();
+    w.harness.run_steps(3);
+    assert!(w.harness.state().menu.level().is_empty());
+    w.harness
+        .get_by_label(&rust_i18n::t!("ports.consoles"))
+        .click();
+    w.harness.run_steps(3);
+    assert_eq!(w.harness.state().menu.level(), ["sources.consoles"]);
+    w.harness.event(egui::Event::Text("ttyACM".into()));
+    w.harness.run_steps(3);
+    assert!(w.shows("/dev/ttyACM0"));
+    assert!(w.shows("/dev/ttyACM1"));
+    assert!(w.harness.state().menu.selected().is_some());
+    let app = w.harness.state_mut();
+    app.ports.remove(0);
+    app.menu.refill(crate::ui::connect::items(app)).unwrap();
+    w.harness.key_press(egui::Key::Enter);
+    w.harness.run_steps(3);
+    assert!(w.harness.state().menu.is_open());
+    assert!(!w.shows("/dev/ttyACM0"));
+    assert!(w.shows("/dev/ttyACM1"));
+    assert_eq!(w.harness.state().session.port_path(), Some("/dev/fake"));
+}
