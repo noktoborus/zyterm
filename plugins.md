@@ -20,9 +20,10 @@ behavior. They cannot isolate a plugin from the host.
 
 ## Where to resume
 
-The [Rust runner](closed/plugin-runner.md) works on Linux. No production
-source has moved. Tests cover pending writes and
-stop on an asynchronous Rust source. Next connect the worker to Wire.
+The [runner and fixed sources](closed/plugin-runner.md) work on Linux.
+Next add discovery for types with multiple targets. Keep the current
+session during discovery and reject late results on menu close.
+No production source has moved.
 Use the [early timing study](plugins/echo.md) as a baseline only.
 See [Bluetooth](bluetooth.md) and [profiles](profiles.md).
 
