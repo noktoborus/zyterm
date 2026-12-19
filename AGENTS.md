@@ -36,7 +36,11 @@ EX-  two source trees, one per platform
 ## Layout
 
 RULE binary = the root package `zyterm`
-RULE library_code = crates/*
+RULE library_code = crates/* and the native plugin host in src/lib.rs
+RULE plugins.lang = Rust only, including test libraries
+THEN share the binary interface in `plugins/abi.rs` with each cdylib
+RULE plugins.runner = `src/bin/zyt-plugin-test.rs`, the standalone source tests
+REF  docs/plugins.md
 RULE experiments = experiments/*, a workspace member each, none of them depended on
 EXC  the slow line tests run the binary of `experiments/pty-throttle` as the
      command of a console (`RULE test.slow_line`); nothing links it, so no

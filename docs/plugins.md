@@ -1,0 +1,61 @@
+# Testing a native source
+
+Only run trusted libraries. They can read memory and files or crash the
+runner. The runner loads a library in its child process. The terminal
+does not load plugins yet.
+
+From the project root on Linux, build the example in a fresh directory.
+
+```sh
+dir=$(mktemp -d)
+cp plugins/echo/plugin.json "$dir/"
+rustc --edition=2024 --crate-type=cdylib -O plugins/echo/lib.rs -o "$dir/libecho.so"
+cargo run --bin zyt-plugin-test -- inspect "$dir/plugin.json"
+cargo run --bin zyt-plugin-test -- run "$dir/plugin.json" plugins/echo/scenario.json
+cargo run --release --bin zyt-plugin-test -- bench "$dir/plugin.json"
+```
+
+On Windows use a DLL named echo.dll. Inspect reads only the manifest.
+Run and bench return failure on a mismatched reply, timeout or crash.
+Bench reports time per verified echo and input MiB/s on the calling thread.
+It excludes startup and device I/O.
+
+## Manifest
+
+See `plugins/echo/plugin.json`. Use ASCII letters, digits, underscores
+and hyphens for identifiers and the library stem. Give each type a unique
+ID, English and Russian names and a list of capabilities. Optional
+`general` and `profile` arrays describe fields. Each field has a key,
+a translated label and a type. The inspector checks bool, integer with
+optional min and max, string, strings, target_set, map of strings and
+choice with choices_from set to prepare. Static fields may have defaults.
+
+## ABI
+
+Write every plugin in Rust. Share `plugins/abi.rs` with the host.
+Build a cdylib. Export zyt_source_v1 using Rust's extern "C" calling
+convention. Keep Rust objects private to their owner. Each
+instance gets serial calls on one worker. Keep the instance in state.
+All other pointers expire on return except the host and wake pair.
+Never unwind through this interface. The host keeps the module loaded.
+
+A command supplies op, id and optional UTF-8 JSON args. Reply through
+event with that ID, a name and a JSON value. Use ok on success and
+error on failure. For deferred work, wake the host from a worker
+and publish the result during the next call. The host copies event data.
+On stop, finish workers, end callbacks and free state before returning.
+Stop has no reply.
+
+With no op, accept a prefix of tx and set tx_used. The host retries the
+suffix. Submit at most one nonempty block to rx within rx_room. It is
+copied before rx returns. Zero room suspends reads. Keep control active.
+See `plugins/echo/lib.rs` for the whole fixed source.
+
+## Scenarios
+
+Each file selects a source and lists steps. See `plugins/echo/scenario.json`.
+A command expects one named reply with its request ID. Optional args
+hold the JSON sent to the plugin. A transfer checks exact byte arrays
+over one or more calls. Limit changes RX capacity in bytes, with zero
+for unlimited. Hold changes read permission. The runner stops the instance
+on exit. Each run uses fresh state and reads no saved profiles.

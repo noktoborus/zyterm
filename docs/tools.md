@@ -95,3 +95,7 @@ Each experiment answers one question. None of them is a part of the program.
 | what a terminal does when the bytes come faster | `cargo run -p flood` |
 | what a sixel payload holds and what it costs | `cargo run -p sixel` |
 | what a real tmux says in control mode | `cargo run -p tmux-cc` |
+
+## Native source tests
+
+Use `zyt-plugin-test` (package version) for ABI v1. See `docs/plugins.md`.

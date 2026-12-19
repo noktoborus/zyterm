@@ -9,6 +9,7 @@ where each subject is written down. The chapters are in `docs/`.
 | `docs/ports.md` | port state machine, what this side drives on a line |
 | `docs/terminal.md` | emulation, rendering, fonts, themes |
 | `docs/sources.md` | containers, ports and consoles, what is remembered, command history |
+| `docs/plugins.md` | native source ABI and standalone runner |
 | `docs/ui.md` | main area, selection, the menu, settings, the debug window, what a screen reader reads |
 | `docs/signals.md` | the plate of the times and the plate of the signals |
 | `docs/transfer.md` | file transfer, the panel of what runs, files |

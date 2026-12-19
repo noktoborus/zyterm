@@ -1,0 +1,8 @@
+{
+  "id": "echo",
+  "abi": 1,
+  "library": "echo",
+  "types": [
+    {"id": "echo", "name": {"en": "Echo", "ru": "Эхо"}, "capabilities": []}
+  ]
+}

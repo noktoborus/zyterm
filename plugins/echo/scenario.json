@@ -1,0 +1,16 @@
+{
+  "source": "echo",
+  "steps": [
+    {"command":{"op":"open","expect":"ok"}},
+    {"limit":2},
+    {"hold":true},
+    {"command":{"op":"resize","expect":"error"}},
+    {"hold":false},
+    {"transfer":{"tx":[0,1,128,255,42],"rx":[0,1,128,255,42]}},
+    {"command":{"op":"close","expect":"ok"}},
+    {"command":{"op":"open","expect":"ok"}},
+    {"limit":0},
+    {"transfer":{"tx":[255,0],"rx":[255,0]}},
+    {"command":{"op":"close","expect":"ok"}}
+  ]
+}
