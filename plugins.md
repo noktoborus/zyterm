@@ -20,11 +20,10 @@ behavior. They cannot isolate a plugin from the host.
 
 ## Where to resume
 
-No source has moved. A [small echo experiment](plugins/echo.md) passed
-on Linux. Build the shared host and the test runner next. Check the
-proposed ABI with an asynchronous source before freezing it.
-Start with the existing measurements and
-`src/screen/wire.rs`, `src/line.rs` and `src/containers.rs`.
+The [Rust runner](closed/plugin-runner.md) works on Linux. No production
+source has moved. Next, exercise cancellation, pending TX, discard and
+stop on an asynchronous Rust source. Then connect the worker to Wire.
+Use the [early timing study](plugins/echo.md) as a baseline only.
 See [Bluetooth](bluetooth.md) and [profiles](profiles.md).
 
 ## Layout
@@ -159,7 +158,7 @@ failed transfer separately from a clean end.
 1. Measure current sources on Linux and Windows. Compare throughput,
    latency, CPU and peak memory at equal buffer budgets. Include discovery,
    transfer and HOLD. Prefer the simplest API that meets the measured needs.
-2. Build the [test runner](#standalone-plugin-tests). Check the guide with an echo library. Test all byte values, full
+2. Extend the [test runner](#standalone-plugin-tests). Test full
    buffers, cancellation and reopen. Check both orders of final data and
    status. Use one host `Wire` for plugin sessions.
 3. Move Docker and Podman first. Run the [container checks](container-exec.md).
@@ -314,40 +313,15 @@ ID are step fields. The objects below are the JSON payloads only.
 
 ## Standalone plugin tests
 
-Plan a separate executable named `zyt-plugin-test`. It loads a trusted
-library inside its own process. Production ZYTerm loads plugins directly.
-Share manifest parsing, validation, ABI loading, scheduling, buffer handling
-and session teardown between both hosts. Keep the runner independent of
-egui. Update the binary layout rules and build checks when adding it.
-
-Proposed commands, with a manifest path and optional test inputs.
-
-```text
-zyt-plugin-test inspect plugin.json
-zyt-plugin-test run plugin.json scenario.json
-zyt-plugin-test bench plugin.json
-```
-
-- `inspect` validates the manifest and lists types, capabilities and fields
-  without loading code. Check installed paths and ABI exports on run.
-- `run` drives commands, answers forms and checks ordered events, errors
-  and exact bytes. Give waits a deadline. Use temporary profiles. Return
-  a failing exit status and the failed step. Never read personal settings.
-- `bench` uses an echo fixture by default. Compare block sizes, partial
-  writes, latency, throughput, CPU and peak memory with the same budgets.
-  Exercise HOLD and a slow consumer. Keep results separate from device I/O.
-- Run each risky case in a fresh runner process under a parent timeout.
-  Report a hang or crash as a failed test. Use explicit targets for
-  hardware or engine tests. Never probe devices in the default suite.
+Extend the [existing runner](closed/plugin-runner.md) and keep the
+host shared with ZYTerm. Add scripted forms and multiple ordered events.
+Measure CPU, peak memory, HOLD and slow readers. Use temporary profiles
+and explicit targets for device tests. Run the suite on Windows.
 
 ### Acceptance checks
 
-- Build the Rust echo library from the ABI module and guide alone.
-  Exercise the real loader on Linux and Windows. Reject a missing symbol,
-  mismatched ABI, duplicate type ID and invalid field constraints.
-- Test wake during a step and before sleep, no polling at idle, partial
-  writes, stale completions, HOLD, live limits, discard and stop during I/O.
-  Check final output, cancellation, reopen and independent instances.
+- Test no polling at idle, stale completions, full buffers, discard and
+  stop during I/O. Check final output, cancellation and independent instances.
 - Use a fake BLE source for an empty allowlist, revoked permission, two
   devices with the same name, missing services, custom characteristics,
   a cancelled form, late discovery, pairing errors and a notification gap.

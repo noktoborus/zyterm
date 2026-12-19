@@ -7,7 +7,7 @@
 | [Bluetooth console](bluetooth.md) | Open |
 | [Container exec host checks](container-exec.md) | Host checks pending. |
 | [Glyphs drawn by zyterm, not by a font](drawn-glyphs.md) | Open |
-| [Source plugins](plugins.md) | Linux echo tested. Host, settings and test runner proposed. |
+| [Source plugins](plugins.md) | Rust runner ready. Cancellation and TX discard next. |
 | [A port that cannot be opened](port-that-cannot-be-opened.md) | Open |
 | [Child processes on window close](process-shutdown.md) | Cleanup chosen. Checks pending. |
 | [Profile settings](profiles.md) | Open |
@@ -24,3 +24,5 @@
 | [Window freeze on Windows](windows-resize.md) | Open |
 
 ## Closed decisions and implemented work
+
+- [Rust source runner](closed/plugin-runner.md)
