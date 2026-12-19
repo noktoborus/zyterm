@@ -99,3 +99,10 @@ Each experiment answers one question. None of them is a part of the program.
 ## Native source tests
 
 Use `zyt-plugin-test` (package version) for ABI v1. See `docs/plugins.md`.
+
+## Window input on Linux
+
+Use Xvfb (X.Org Server 21.1.25) for a private X11 display, xdotool
+4.20260303.1 for keyboard and mouse input and ImageMagick 7.1.2-36
+(`magick import`) for a window capture. Use fresh configuration and
+data directories for each run.

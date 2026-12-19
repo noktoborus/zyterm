@@ -14,7 +14,7 @@
       devShells.x86_64-linux.default = pkgs.mkShell {
         packages = libs ++ (with pkgs; [
           rustup sccache pkg-config git cargo-audit cargo-shear python3 pmd cargo-llvm-cov
-          tmux socat lrzsz mesa vim ripgrep
+          tmux socat lrzsz mesa vim ripgrep xorg-server xdotool imagemagick
           wine64 win.stdenv.cc
         ]);
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libs;
