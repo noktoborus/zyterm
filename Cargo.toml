@@ -167,3 +167,8 @@ serde_yaml_ng.workspace = true
 name = "echo"
 path = "plugins/echo/lib.rs"
 crate-type = ["cdylib"]
+
+[[example]]
+name = "plugin-worker"
+path = "tests/data/worker.rs"
+crate-type = ["cdylib"]
