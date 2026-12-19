@@ -21,8 +21,8 @@ behavior. They cannot isolate a plugin from the host.
 ## Where to resume
 
 The [Rust runner](closed/plugin-runner.md) works on Linux. No production
-source has moved. Next, exercise cancellation, pending TX, discard and
-stop on an asynchronous Rust source. Then connect the worker to Wire.
+source has moved. Tests cover pending writes and
+stop on an asynchronous Rust source. Next connect the worker to Wire.
 Use the [early timing study](plugins/echo.md) as a baseline only.
 See [Bluetooth](bluetooth.md) and [profiles](profiles.md).
 
