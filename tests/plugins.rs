@@ -61,7 +61,7 @@ fn compile(source: &Path, library: &Path) {
 }
 
 #[test]
-fn wake_during_open_survives_until_wait() {
+fn wake_discard_close_and_stop_with_pending_io() {
     let dir = tempfile::tempdir().unwrap();
     let manifest = dir.path().join("plugin.json");
     fs::copy("plugins/echo/plugin.json", &manifest).unwrap();
@@ -70,11 +70,23 @@ fn wake_during_open_survives_until_wait() {
         &dir.path().join(libloading::library_filename("echo")),
     );
     let case = dir.path().join("case.json");
-    fs::write(
-        &case,
-        r#"{"source":"echo","steps":[{"command":{"op":"open","expect":"ok"}}]}"#,
-    )
-    .unwrap();
+    let scenario = serde_json::json!({"source":"echo","steps":[
+        {"command":{"op":"open","expect":"ok"}},
+        {"hold":true},
+        {"transfer":{"tx":[1],"rx":[]}},
+        {"command":{"op":"discard_tx","expect":"ok"}},
+        {"hold":false},
+        {"transfer":{"tx":[2],"rx":[2]}},
+        {"hold":true},
+        {"transfer":{"tx":[3],"rx":[]}},
+        {"command":{"op":"close","expect":"ok"}},
+        {"command":{"op":"open","expect":"ok"}},
+        {"hold":false},
+        {"transfer":{"tx":[4],"rx":[4]}},
+        {"hold":true},
+        {"transfer":{"tx":[5],"rx":[]}}
+    ]});
+    fs::write(&case, scenario.to_string()).unwrap();
     assert!(
         Command::new(env!("CARGO_BIN_EXE_zyt-plugin-test"))
             .arg("run")
