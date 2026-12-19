@@ -9,7 +9,7 @@ the source menu.
 
 ## Decision
 
-Load plugins as native libraries in the ZYTerm process. Use shared
+Write all source plugins in Rust. Load them as native cdylib libraries in the ZYTerm process. Use shared
 application memory for terminal bytes. Use direct calls for control.
 Linux loads a .so file. Windows loads a .dll file.
 
@@ -30,8 +30,7 @@ See [Bluetooth](bluetooth.md) and [profiles](profiles.md).
 ## Layout
 
 Keep each source plugin in its own subproject under `plugins/<name>/`.
-Keep its library, source-specific code and tests there. A plugin
-written in another language can use its own build tools.
+Keep its library, source-specific code and tests there. Use Rust for test sources too.
 
 Use `plugins/serial`, `plugins/console`, `plugins/containers`
 and `plugins/bluetooth`. Add the Rust packages to the Cargo workspace.
@@ -88,30 +87,14 @@ until the user disconnects.
 
 ## Proposed interface
 
-Publish a C header and a short guide. Keep Rust types and locks private.
+Publish the shared Rust ABI module and a short guide. Keep Rust types and locks private.
 Match the manifest ABI to the exported symbol before calling it.
 Keep libraries loaded until process exit in the prototype. Each side
 frees its own allocations. Exceptions and panics must stay on their side.
 
-```c
-typedef struct zyt_step {
-    void *state;
-    void *host;
-    void (*wake)(void *host);
-    void (*event)(void *host, uint64_t id, const char *name, const char *json);
-    const char *type;
-    const char *op;
-    uint64_t id;
-    const char *args;
-    const uint8_t *tx;
-    size_t tx_len;
-    size_t tx_used;
-    size_t rx_room;
-    void (*rx)(void *host, const uint8_t *data, size_t n);
-} zyt_step;
-
-void zyt_source_v1(zyt_step *s);
-```
+Use `plugins/abi.rs` for the step layout and `zyt_source_v1` signature.
+Use `#[repr(C)]` and `extern "C"` in Rust for the binary interface.
+Keep Rust containers and trait objects inside their owner.
 
 Call one step at a time per instance on a worker. The plugin owns
 `state`, initially NULL. Only its state and the host and wake pair may
@@ -359,7 +342,7 @@ zyt-plugin-test bench plugin.json
 
 ### Acceptance checks
 
-- Build the C echo library from the public header and guide alone.
+- Build the Rust echo library from the ABI module and guide alone.
   Exercise the real loader on Linux and Windows. Reject a missing symbol,
   mismatched ABI, duplicate type ID and invalid field constraints.
 - Test wake during a step and before sleep, no polling at idle, partial
