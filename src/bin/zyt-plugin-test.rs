@@ -59,7 +59,7 @@ struct Runner {
 impl Runner {
     fn new(path: &Path, source: &str) -> io::Result<Self> {
         let rx = ByteSwap::with_size(65536);
-        let plugin = unsafe { Instance::load(path, source, rx.clone())? };
+        let plugin = unsafe { Instance::load(&Manifest::read(path)?, source, rx.clone())? };
         Ok(Self {
             plugin,
             rx,
@@ -103,7 +103,7 @@ impl Runner {
                 }
                 return Ok(());
             }
-            if Instant::now() >= until || !self.plugin.wait(until) {
+            if Instant::now() >= until || !self.plugin.wait(Some(until)) {
                 return Err(Error::other("command timeout"));
             }
             result = self.plugin.step(self.session, None, &[], true)?;
@@ -129,7 +129,7 @@ impl Runner {
                 return Ok(());
             }
             if Instant::now() >= until
-                || (result.sent + result.received == 0 && !self.plugin.wait(until))
+                || (result.sent + result.received == 0 && !self.plugin.wait(Some(until)))
             {
                 return Err(Error::other("transfer timeout"));
             }

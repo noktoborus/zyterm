@@ -1,5 +1,8 @@
 //! Exercise the real plugin loader in the runner process.
 
+#[path = "data/build_plugin.rs"]
+mod build_plugin;
+use build_plugin::compile;
 use std::{fs, path::Path, process::Command};
 
 #[test]
@@ -45,19 +48,6 @@ fn echo_and_failures() {
     scenario["steps"][2]["transfer"]["rx"][0] = serde_json::json!(1);
     fs::write(&case, scenario.to_string()).unwrap();
     assert!(run("run").1.contains("RX mismatch"));
-}
-
-fn compile(source: &Path, library: &Path) {
-    assert!(
-        Command::new("rustc")
-            .args(["--edition=2024", "--crate-type=cdylib", "--crate-name=echo"])
-            .arg(source)
-            .arg("-o")
-            .arg(library)
-            .status()
-            .unwrap()
-            .success()
-    );
 }
 
 #[test]

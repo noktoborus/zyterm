@@ -71,6 +71,53 @@ impl Session {
         Ok(())
     }
 
+    /// Connect a trusted fixed source through the same line as the screen and scripts.
+    pub fn connect_plugin(
+        &mut self,
+        target: &crate::plugins::Target,
+        shown: String,
+        ctx: egui::Context,
+    ) -> Result<()> {
+        let session = Arc::new(
+            target
+                .start(self.read_buffer.unwrap_or(0), self.link.notify(), ctx)
+                .map_err(|source| AppError::Plugin { source })?,
+        );
+        self.opening_plugin = Some((session, shown));
+        Ok(())
+    }
+
+    /// Keep the current line until the new source accepts open.
+    pub fn poll_plugin(&mut self) -> Option<Result<()>> {
+        if let Some((session, _)) = &self.opening_plugin {
+            if session.state() == ConnectionState::Opening {
+                let result = session.end()?;
+                self.opening_plugin = None;
+                return Some(result.map_err(|source| AppError::Plugin { source }));
+            }
+            let (session, shown) = self.opening_plugin.take()?;
+            self.disconnect();
+            if let Err(error) = self.reset_terminal() {
+                return Some(Err(error));
+            }
+            session.limit(self.read_buffer.unwrap_or(0));
+            self.link.attach(Some(session.clone()));
+            self.send(ScreenCommand::Wire {
+                wire: Some(self.link.screen()),
+                lossy: false,
+            });
+            self.source = Source::Plugin { session, shown };
+            self.note_source();
+            return Some(Ok(()));
+        }
+        let Source::Plugin { session, .. } = &self.source else {
+            return None;
+        };
+        let result = session.end()?;
+        self.disconnect();
+        Some(result.map_err(|source| AppError::Plugin { source }))
+    }
+
     /// Run a command on the selected engine and container ID.
     pub fn connect_container(
         &mut self,
@@ -146,6 +193,7 @@ impl Session {
     /// A hold on a modem line goes with it: it was asked of one device, and the
     /// next one is opened by whoever drives it.
     pub fn disconnect(&mut self) {
+        self.opening_plugin = None;
         if self.has_source()
             && let Some(journal) = self.link.journal()
         {
@@ -186,6 +234,7 @@ impl Session {
             Source::Serial { path, .. } => {
                 format!("source: serial {path} {}", self.params.summary())
             }
+            Source::Plugin { shown, .. } => format!("source: plugin {shown}"),
             Source::Container { shown, .. } => format!("source: container {shown}"),
             Source::Console { shown, .. } => format!("source: console {shown}"),
         };
@@ -255,7 +304,9 @@ impl Session {
     /// console named after something else.
     pub fn console_shown(&self) -> Option<&str> {
         match &self.source {
-            Source::Container { shown, .. } | Source::Console { shown, .. } => Some(shown),
+            Source::Plugin { shown, .. }
+            | Source::Container { shown, .. }
+            | Source::Console { shown, .. } => Some(shown),
             _ => None,
         }
     }
@@ -269,7 +320,9 @@ impl Session {
     /// State shown in the status bar.
     pub fn state(&self) -> ConnectionState {
         match &self.source {
+            Source::None if self.opening_plugin.is_some() => ConnectionState::Opening,
             Source::None => ConnectionState::Idle,
+            Source::Plugin { session, .. } => session.state(),
             Source::Container { session, .. } => {
                 if session.started() {
                     ConnectionState::Connected
@@ -360,6 +413,7 @@ impl Session {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.set_read_hold(held)?,
             Source::Container { session, .. } => session.hold(held),
+            Source::Plugin { session, .. } => session.hold(held),
             Source::Console { session, .. } => session.set_read_hold(held),
             Source::None => return Err(AppError::NotConnected),
         }
@@ -460,7 +514,7 @@ impl Session {
     ) -> zyt_serial::LineScale {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.history(count, out),
-            Source::Container { .. } | Source::Console { .. } => {
+            Source::Plugin { .. } | Source::Container { .. } | Source::Console { .. } => {
                 self.console_history.newest_into(count, out);
                 self.console_history.scale()
             }
@@ -505,7 +559,7 @@ impl Session {
     pub(super) fn sample_console(&mut self) {
         if !matches!(
             self.source,
-            Source::Container { .. } | Source::Console { .. }
+            Source::Plugin { .. } | Source::Container { .. } | Source::Console { .. }
         ) {
             return;
         }
@@ -621,6 +675,7 @@ impl Session {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.status().pending_output,
             Source::Container { session, .. } => session.pending_output(),
+            Source::Plugin { session, .. } => session.pending_output(),
             Source::Console { session, .. } => session.pending_output(),
             Source::None => 0,
         }
@@ -650,6 +705,7 @@ impl Session {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.set_read_buffer(bytes),
             Source::Container { session, .. } => session.limit(bytes),
+            Source::Plugin { session, .. } => session.limit(bytes),
             Source::Console { session, .. } => session.set_read_buffer(bytes),
             Source::None => {}
         }
@@ -661,6 +717,7 @@ impl Session {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.read_buffer(),
             Source::Container { session, .. } => session.buffer(),
+            Source::Plugin { session, .. } => session.buffer(),
             Source::Console { session, .. } => session.read_buffer(),
             Source::None => (0, false),
         }

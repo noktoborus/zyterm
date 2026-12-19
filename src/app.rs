@@ -448,6 +448,8 @@ pub struct App {
     source_menu_wanted: bool,
     /// True while the menu standing is the menu of the sources.
     source_menu: bool,
+    /// Explicitly enabled native sources.
+    pub plugins: Vec<crate::plugins::Target>,
     /// Containers visible in the source menu.
     pub containers: crate::containers::Discovery,
     /// When the sources were last listed, while that menu stands.
@@ -658,6 +660,7 @@ impl App {
             source_menu_wanted: false,
             source_menu: false,
             containers: Default::default(),
+            plugins: crate::plugins::targets(&settings),
             sources_listed: None,
             had_source: false,
             hidden_ports: 0,
@@ -3439,6 +3442,17 @@ impl App {
             self.apply_title(context);
         }
 
+        if let Some(result) = self.session.poll_plugin() {
+            if result.is_err() {
+                self.open_source_menu();
+                self.report(result);
+            } else if self.session.has_source() {
+                self.apply_terminal_theme();
+                self.apply_osc_settings();
+                self.show_view(MainView::Terminal);
+            }
+            context.request_repaint();
+        }
         if let Some((started, code)) = self.session.container_end() {
             let message = match code {
                 Some(code) => t!("exec.exit", code = code).to_string(),

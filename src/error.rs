@@ -179,6 +179,14 @@ pub enum AppError {
     #[error("tmux in control mode holds the line")]
     TmuxHoldsLine,
 
+    /// A native source could not be opened.
+    #[error("source plugin failed")]
+    Plugin {
+        /// Loader or worker failure.
+        #[source]
+        source: std::io::Error,
+    },
+
     /// The thread of the screen did not start.
     #[error("the thread of the screen did not start")]
     Thread {
@@ -258,6 +266,7 @@ impl AppError {
             Self::NotConnected => "error.not_connected",
             Self::TransferRunning => "error.transfer.running",
             Self::TmuxHoldsLine => "error.tmux_holds_line",
+            Self::Plugin { .. } => "error.plugin",
             Self::Thread { .. } => "error.thread",
         }
     }

@@ -1,8 +1,9 @@
 # Testing a native source
 
-Only run trusted libraries. They can read memory and files or crash the
-runner. The runner loads a library in its child process. The terminal
-does not load plugins yet.
+Only enable trusted libraries in directories you control. A library can
+read or change any memory in the process. It may hang or crash the
+application. The test runner loads a library in its child process.
+The terminal loads it in the window process.
 
 From the project root on Linux, build the example in a fresh directory.
 
@@ -19,6 +20,35 @@ On Windows use a DLL named echo.dll. Inspect reads only the manifest.
 Run and bench return failure on a mismatched reply, timeout or crash.
 Bench reports time per verified echo and input MiB/s on the calling thread.
 It excludes startup and device I/O.
+
+## Opening a fixed source
+
+In settings.yaml, map each enabled type to the absolute path of its
+manifest. For the example above, substitute the directory printed by
+`echo "$dir"`. Restart ZYTerm and choose Echo in the source menu.
+
+```yaml
+plugins:
+  echo: /absolute/path/to/plugin.json
+```
+
+The window reads only listed manifests at startup. Each type with an
+empty capability list and no settings fields has one fixed target.
+An unreadable manifest leaves the type ID in the list. Selecting it
+reports the error. No plugin is enabled by default. Remove the entry
+and restart to disable it. Restart after replacing a library.
+
+Selection starts a worker. It loads the library beside the manifest
+and sends open. The old session stays active until the response is ok.
+A second open of a busy type fails. The window uses the untrusted OSC
+settings for plugin output. The host keeps the module loaded across
+connections. Each connection gets fresh plugin state and buffers.
+
+The screen and a script share the same line. Its active owner takes
+the RX buffer. The worker keeps the unsent TX suffix across steps.
+HOLD sets the next RX allowance to zero. A write, newly available RX
+space, a change to HOLD or a plugin wake signals the same worker.
+On rx_end the host waits until the line takes the last bytes.
 
 ## Manifest
 

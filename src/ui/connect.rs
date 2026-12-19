@@ -77,6 +77,13 @@ pub fn items(app: &App) -> Vec<MenuItem> {
                 item.group("sources.ports", t!("ports.group"))
             }
         })
+        .chain(app.plugins.iter().map(|target| {
+            let name = target.name(app.settings.locale.code());
+            MenuItem::new(format!("plugin:{}", target.kind), name)
+                .detail(&target.kind)
+                .group("sources.plugins", t!("plugin.group"))
+                .choosable(true)
+        }))
         .chain(app.containers.entries().map(|target| {
             MenuItem::new(target.key(), &target.name)
                 .group(format!("sources.{}", target.engine), target.engine)

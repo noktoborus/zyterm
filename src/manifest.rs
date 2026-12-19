@@ -44,6 +44,8 @@ struct Field {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
+    #[serde(skip)]
+    path: std::path::PathBuf,
     id: String,
     abi: u32,
     library: String,
@@ -108,7 +110,10 @@ impl Field {
 impl Manifest {
     /// Read and validate a manifest without resolving the library.
     pub fn read(path: &Path) -> io::Result<Self> {
-        Self::parse(&std::fs::read(path)?)
+        let path = path.canonicalize()?;
+        let mut m = Self::parse(&std::fs::read(&path)?)?;
+        m.path = path;
+        Ok(m)
     }
 
     fn parse(bytes: &[u8]) -> io::Result<Self> {
@@ -142,6 +147,23 @@ impl Manifest {
         Ok(m)
     }
 
+    /// Localized name of a fixed source with no discovery or setup requirements.
+    pub fn fixed_name(&self, kind: &str, locale: &str) -> io::Result<&str> {
+        let t = self
+            .types
+            .iter()
+            .find(|t| t.id == kind)
+            .ok_or_else(|| invalid("unknown source type"))?;
+        if !t.capabilities.is_empty() || !t.general.is_empty() || !t.profile.is_empty() {
+            return Err(invalid("source requires unsupported setup"));
+        }
+        Ok(if locale == "ru" {
+            &t.name.ru
+        } else {
+            &t.name.en
+        })
+    }
+
     /// Print source types and available fields without exposing saved values.
     pub fn inspect(&self) {
         println!("{} ABI {} ({})", self.id, self.abi, self.library);
@@ -155,12 +177,12 @@ impl Manifest {
         }
     }
 
-    pub(crate) fn resolve(&self, path: &Path, kind: &str) -> io::Result<std::path::PathBuf> {
+    pub(crate) fn resolve(&self, kind: &str) -> io::Result<std::path::PathBuf> {
         if !self.types.iter().any(|t| t.id == kind) {
             return Err(invalid("unknown source type"));
         }
-        let manifest = path.canonicalize()?;
-        let dir = manifest
+        let dir = self
+            .path
             .parent()
             .ok_or_else(|| invalid("missing directory"))?;
         let lib = dir

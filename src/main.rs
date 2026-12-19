@@ -26,6 +26,7 @@ mod keys;
 mod line;
 mod metrics;
 mod openwith;
+mod plugins;
 mod port;
 mod rate;
 mod render;

@@ -2120,3 +2120,10 @@ exec.lost:
 exec.empty:
   en: No sources found. Scan again
   ru: Нет доступных источников. Обновить
+
+plugin.group:
+  en: Plugins
+  ru: Плагины
+error.plugin:
+  en: Source plugin failed
+  ru: Ошибка плагина источника

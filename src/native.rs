@@ -3,23 +3,18 @@ use crate::Manifest;
 use crate::abi::{Entry, Step};
 use std::{
     cell::RefCell,
+    collections::HashMap,
     ffi::{CStr, CString, c_char, c_void},
     io,
-    path::Path,
+    path::PathBuf,
     ptr::{null, null_mut},
     sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
+        Arc, LazyLock, Mutex,
+        mpsc::{Receiver, SyncSender, sync_channel},
     },
-    thread,
     time::Instant,
 };
 use zyt_bytes::ByteSwap;
-
-struct Wake {
-    worker: thread::Thread,
-    ready: AtomicBool,
-}
 
 #[derive(Default)]
 struct Frame {
@@ -31,16 +26,15 @@ struct Frame {
 
 #[repr(C)]
 struct Context {
-    wake: Wake,
+    wake: SyncSender<()>,
     rx: Arc<ByteSwap>,
     frame: RefCell<Frame>,
 }
 
 /// The first field is shared. The rest belongs to the calling thread.
 unsafe extern "C" fn wake(host: *mut c_void) {
-    let signal = unsafe { &*host.cast::<Wake>() };
-    signal.ready.store(true, Ordering::Release);
-    signal.worker.unpark();
+    let signal = unsafe { &*host.cast::<SyncSender<()>>() };
+    let _ = signal.try_send(());
 }
 
 unsafe extern "C" fn rx(host: *mut c_void, data: *const u8, n: usize) {
@@ -76,6 +70,7 @@ pub struct Instance {
     state: *mut c_void,
     kind: CString,
     ctx: Box<Context>,
+    ready: Receiver<()>,
 }
 
 /// Results of one call. The caller retains the unaccepted TX suffix.
@@ -93,36 +88,56 @@ impl Instance {
     ///
     /// # Safety
     /// The library must follow plugins/abi.rs, including callback lifetimes and stop.
-    pub unsafe fn load(path: &Path, kind: &str, rx: Arc<ByteSwap>) -> io::Result<Self> {
-        let file = Manifest::read(path)?.resolve(path, kind)?;
-        let lib = unsafe { libloading::Library::new(file.as_path()) }.map_err(io::Error::other)?;
-        let entry = *unsafe { lib.get::<Entry>(c"zyt_source_v1") }.map_err(io::Error::other)?;
-        std::mem::forget(lib);
+    pub unsafe fn load(manifest: &Manifest, kind: &str, rx: Arc<ByteSwap>) -> io::Result<Self> {
+        type Libraries = HashMap<PathBuf, (libloading::Library, Entry)>;
+        static LIBRARIES: LazyLock<Mutex<Libraries>> = LazyLock::new(Default::default);
+        let file = manifest.resolve(kind)?;
+        let cached = LIBRARIES
+            .lock()
+            .unwrap()
+            .get(&file)
+            .map(|(_, entry)| *entry);
+        let entry = if let Some(entry) = cached {
+            entry
+        } else {
+            let lib =
+                unsafe { libloading::Library::new(file.as_path()) }.map_err(io::Error::other)?;
+            let entry = *unsafe { lib.get::<Entry>(c"zyt_source_v1") }.map_err(io::Error::other)?;
+            LIBRARIES
+                .lock()
+                .unwrap()
+                .entry(file)
+                .or_insert((lib, entry))
+                .1
+        };
+        let (wake, ready) = sync_channel(1);
         Ok(Self {
             entry,
             state: null_mut(),
             kind: CString::new(kind).unwrap(),
+            ready,
             ctx: Box::new(Context {
-                wake: Wake {
-                    worker: thread::current(),
-                    ready: AtomicBool::new(false),
-                },
+                wake,
                 rx,
                 frame: RefCell::default(),
             }),
         })
     }
 
-    /// Wait for a retained plugin wake. Return false on timeout.
-    pub fn wait(&self, until: Instant) -> bool {
-        let signal = &self.ctx.wake;
-        while !signal.ready.swap(false, Ordering::Acquire) {
-            let Some(left) = until.checked_duration_since(Instant::now()) else {
-                return false;
-            };
-            thread::park_timeout(left);
+    /// Coalesce host and plugin notifications in the same slot.
+    pub fn waker(&self) -> SyncSender<()> {
+        self.ctx.wake.clone()
+    }
+
+    /// Wait for either side to signal work, optionally until a deadline.
+    pub fn wait(&self, until: Option<Instant>) -> bool {
+        match until {
+            None => self.ready.recv().is_ok(),
+            Some(end) => self
+                .ready
+                .recv_timeout(end.saturating_duration_since(Instant::now()))
+                .is_ok(),
         }
-        true
     }
 
     /// Pass a command or advance I/O. Only the worker may call this.

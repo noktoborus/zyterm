@@ -1431,6 +1431,9 @@ pub struct Settings {
         deserialize_with = "graphics_or_default"
     )]
     pub graphics: Vec<crate::render::GraphicsApi>,
+    /// Trusted fixed source types and the absolute paths of their manifests.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub plugins: std::collections::BTreeMap<String, std::path::PathBuf>,
     /// Terminal palettes, one per color mode.
     #[serde(default)]
     pub themes: ThemePair,
@@ -1572,6 +1575,7 @@ impl Default for Settings {
             locale: LocaleSetting::System,
             theme: ThemeMode::System,
             graphics: crate::render::default_graphics(),
+            plugins: Default::default(),
             themes: ThemePair::default(),
             file_menu: FileMenu::default(),
             directory_menu: DirectoryMenu::default(),

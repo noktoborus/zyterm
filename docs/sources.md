@@ -1,8 +1,8 @@
 # Sources
 
 The source menu shows one list when its rows fit in half the window height.
-Longer lists split into submenus for serial ports, consoles, Docker and
-Podman. Each group shows its count. A single group stays in one list.
+Longer lists split into submenus for serial ports, consoles, [plugins](plugins.md),
+Docker and Podman. Each group shows its count. A single group stays in one list.
 
 At the top, typing searches all sources. Inside a group, it searches
 only that group. When the list fits again, the same query searches all

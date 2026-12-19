@@ -71,6 +71,13 @@ pub enum Source {
         /// Path the user selected.
         path: String,
     },
+    /// A native fixed source.
+    Plugin {
+        /// Worker and byte buffers.
+        session: Arc<crate::plugins::Connection>,
+        /// Localized source name.
+        shown: String,
+    },
     /// An interactive command in a running container.
     Container {
         /// Stream of the command.
@@ -123,6 +130,9 @@ impl Drop for Leaving {
         drop(self.script.take());
         if let Some(line) = self.line.take() {
             line.close();
+        }
+        if let Source::Plugin { session, .. } = &self.source {
+            session.shutdown();
         }
         self.source = Source::None;
     }
@@ -299,6 +309,7 @@ pub struct Session {
     /// Title reported by the program.
     pub title: Option<String>,
     source: Source,
+    opening_plugin: Option<(Arc<crate::plugins::Connection>, String)>,
     /// The size of the area, as the window last asked.
     area: (usize, usize),
     /// How far the grid may reach past the area (`screen_overflow`).
@@ -414,6 +425,7 @@ impl Session {
             driver_line: LineParams::default(),
             title: None,
             source: Source::None,
+            opening_plugin: None,
             area: (80, 24),
             overflow: (0, 0),
             cell: (0, 0),
@@ -473,6 +485,7 @@ impl Session {
     /// A dialog a script waits on is dismissed here, because it is drawn by
     /// the window that goes. The screen lets go of its share of the source.
     pub fn leave(&mut self) -> Leaving {
+        self.opening_plugin = None;
         if let Some(waiting) = self.waiting.take() {
             waiting.dismiss();
         }
@@ -589,3 +602,6 @@ pub(crate) mod transfer_tests;
 
 #[cfg(test)]
 mod tokio_tests;
+
+#[cfg(test)]
+mod plugin_tests;

@@ -51,6 +51,12 @@ device names it. Unplugging releases the handle at once, so the kernel can give
 a device that comes back its old number.
 The loss and the return of a device are each a desktop notification.
 
+### A native plugin
+
+Enable a trusted Rust source in settings.yaml and choose it in the
+source menu. A plugin runs inside ZYTerm with the same access to files
+and memory. See [opening a fixed source](docs/plugins.md#opening-a-fixed-source).
+
 ### A container
 
 Open the source menu and choose a running Docker or Podman container.

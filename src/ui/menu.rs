@@ -82,6 +82,14 @@ pub fn draw(app: &mut App, context: &egui::Context) {
         app.open_source_menu();
         return;
     }
+    if let Some(kind) = id.strip_prefix("plugin:") {
+        if let Some(target) = app.plugins.iter().find(|t| t.kind == kind) {
+            let shown = target.name(app.settings.locale.code()).to_owned();
+            let outcome = app.session.connect_plugin(target, shown, context.clone());
+            app.report(outcome);
+        }
+        return;
+    }
     if id.starts_with("exec:") {
         app.ui.ask = app
             .containers
