@@ -24,7 +24,7 @@ Use `btleplug` on Windows and Linux. Pin the Git revision of
 
 ### Settings and preparation
 
-Use both levels of [plugin settings](plugins.md).
+See [plugin settings](plugins.md#settings) and the [form example](plugins.md#bluetooth-le-example).
 
 - General settings let the user choose which devices ZYTerm may connect
   to automatically to check for UART services. Scanning alone gives no
@@ -49,7 +49,7 @@ bytes to identify a service.
 
 Handle each result from `Peripheral::notifications()`. Report
 `Error::Lagged(n)` as a gap of `n` notifications. The byte count is
-unknown. Send the gap over the control channel. Keep missed notifications
+unknown. Report the gap through the event callback. Keep missed notifications
 out of the byte counters. The patch
 keeps the Windows queue at 16 entries. It cannot detect every loss in
 the Bluetooth stack.
