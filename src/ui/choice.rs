@@ -507,7 +507,7 @@ fn line_items(app: &App) -> Vec<MenuItem> {
         })
         .collect();
 
-    let data: Vec<MenuItem> = [zyt_serial::DataBits::Seven, zyt_serial::DataBits::Eight]
+    let data: Vec<MenuItem> = [zyterm::line::DataBits::Seven, zyterm::line::DataBits::Eight]
         .into_iter()
         .map(|bits| {
             MenuItem::new(format!("{prefix}data:{bits:?}"), format!("{bits:?}"))
@@ -516,9 +516,9 @@ fn line_items(app: &App) -> Vec<MenuItem> {
         .collect();
 
     let parity: Vec<MenuItem> = [
-        zyt_serial::Parity::None,
-        zyt_serial::Parity::Even,
-        zyt_serial::Parity::Odd,
+        zyterm::line::Parity::None,
+        zyterm::line::Parity::Even,
+        zyterm::line::Parity::Odd,
     ]
     .into_iter()
     .map(|parity| {
@@ -527,7 +527,7 @@ fn line_items(app: &App) -> Vec<MenuItem> {
     })
     .collect();
 
-    let stop: Vec<MenuItem> = [zyt_serial::StopBits::One, zyt_serial::StopBits::Two]
+    let stop: Vec<MenuItem> = [zyterm::line::StopBits::One, zyterm::line::StopBits::Two]
         .into_iter()
         .map(|stop| {
             MenuItem::new(format!("{prefix}stop:{stop:?}"), format!("{stop:?}"))
@@ -638,38 +638,38 @@ fn control_hint(manual: bool) -> String {
 }
 
 /// Name of a flow control setting inside an entry.
-fn flow_slug(mode: zyt_serial::FlowControl) -> &'static str {
+fn flow_slug(mode: zyterm::line::FlowControl) -> &'static str {
     match mode {
-        zyt_serial::FlowControl::None => "none",
-        zyt_serial::FlowControl::Hardware => "hardware",
-        zyt_serial::FlowControl::Software => "software",
-        zyt_serial::FlowControl::Both => "both",
+        zyterm::line::FlowControl::None => "none",
+        zyterm::line::FlowControl::Hardware => "hardware",
+        zyterm::line::FlowControl::Software => "software",
+        zyterm::line::FlowControl::Both => "both",
     }
 }
 
 /// The way of holding the line back an entry names, which is nothing where it
 /// names none.
-fn flow_of_slug(value: &str) -> Option<zyt_serial::FlowControl> {
+fn flow_of_slug(value: &str) -> Option<zyterm::line::FlowControl> {
     FLOW_MODES
         .into_iter()
         .find(|mode| flow_slug(*mode) == value)
 }
 
 /// Every way of holding the line back, in the order the list offers them.
-const FLOW_MODES: [zyt_serial::FlowControl; 4] = [
-    zyt_serial::FlowControl::None,
-    zyt_serial::FlowControl::Hardware,
-    zyt_serial::FlowControl::Software,
-    zyt_serial::FlowControl::Both,
+const FLOW_MODES: [zyterm::line::FlowControl; 4] = [
+    zyterm::line::FlowControl::None,
+    zyterm::line::FlowControl::Hardware,
+    zyterm::line::FlowControl::Software,
+    zyterm::line::FlowControl::Both,
 ];
 
 /// What a flow control setting is called.
-pub fn flow_label(mode: zyt_serial::FlowControl) -> String {
+pub fn flow_label(mode: zyterm::line::FlowControl) -> String {
     match mode {
-        zyt_serial::FlowControl::None => t!("flow.none").to_string(),
-        zyt_serial::FlowControl::Hardware => t!("flow.hardware").to_string(),
-        zyt_serial::FlowControl::Software => t!("flow.software").to_string(),
-        zyt_serial::FlowControl::Both => t!("flow.both").to_string(),
+        zyterm::line::FlowControl::None => t!("flow.none").to_string(),
+        zyterm::line::FlowControl::Hardware => t!("flow.hardware").to_string(),
+        zyterm::line::FlowControl::Software => t!("flow.software").to_string(),
+        zyterm::line::FlowControl::Both => t!("flow.both").to_string(),
     }
 }
 
@@ -812,23 +812,23 @@ fn apply_line(app: &mut App, slot: &str, value: &str) {
         },
         "data" => {
             params.data_bits = match value {
-                "Seven" => zyt_serial::DataBits::Seven,
-                "Eight" => zyt_serial::DataBits::Eight,
+                "Seven" => zyterm::line::DataBits::Seven,
+                "Eight" => zyterm::line::DataBits::Eight,
                 _ => return,
             }
         }
         "parity" => {
             params.parity = match value {
-                "None" => zyt_serial::Parity::None,
-                "Even" => zyt_serial::Parity::Even,
-                "Odd" => zyt_serial::Parity::Odd,
+                "None" => zyterm::line::Parity::None,
+                "Even" => zyterm::line::Parity::Even,
+                "Odd" => zyterm::line::Parity::Odd,
                 _ => return,
             }
         }
         "stop" => {
             params.stop_bits = match value {
-                "One" => zyt_serial::StopBits::One,
-                "Two" => zyt_serial::StopBits::Two,
+                "One" => zyterm::line::StopBits::One,
+                "Two" => zyterm::line::StopBits::Two,
                 _ => return,
             }
         }

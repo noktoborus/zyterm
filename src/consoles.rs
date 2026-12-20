@@ -16,6 +16,10 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use zyt_config::ConfigStore;
 
+#[path = "../crates/zyt-pty/src/shell.rs"]
+mod shell;
+pub use shell::default_shell;
+
 /// Directory holding the console files, below the configuration directory.
 pub const CONSOLES_DIR: &str = "consoles";
 
@@ -155,7 +159,7 @@ impl Console {
     /// Program this console runs, resolved for display.
     pub fn program_or_shell(&self) -> String {
         if self.program.trim().is_empty() {
-            zyt_pty::default_shell()
+            default_shell()
         } else {
             self.expand(&self.program)
         }
@@ -249,7 +253,7 @@ impl Console {
         let line = expanded.trim();
         if line.is_empty() {
             return Ok((
-                zyt_pty::default_shell(),
+                default_shell(),
                 self.args.iter().map(|arg| self.expand(arg)).collect(),
             ));
         }
@@ -741,11 +745,7 @@ mod tests {
         assert_eq!(args, vec!["--login"]);
 
         let (program, args) = console("  ").command().expect("the line reads");
-        assert_eq!(
-            program,
-            zyt_pty::default_shell(),
-            "an empty line is the shell"
-        );
+        assert_eq!(program, default_shell(), "an empty line is the shell");
         assert!(args.is_empty());
 
         let mut with_args = console("sh");

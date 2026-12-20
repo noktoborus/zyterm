@@ -12,7 +12,7 @@ use crate::sources::SourceKey;
 use crate::ui::icons;
 use egui_plate_menu::MenuItem;
 use rust_i18n::t;
-use zyt_serial::PortInfo;
+use zyterm::line::PortInfo;
 
 /// Prefix of an entry that names a source to open.
 pub const SOURCE: &str = "source:";
@@ -130,7 +130,7 @@ pub fn source_of(id: &str) -> Option<SourceSetting> {
     if let Some(id) = key.console() {
         return Some(SourceSetting::Console { id });
     }
-    let zyt_serial::PortId::Path(path) = key.port()?;
+    let zyterm::line::PortId::Path(path) = key.port()?;
     Some(SourceSetting::Port { path: path.clone() })
 }
 

@@ -9,7 +9,7 @@ use crate::screen::{ScreenCommand, TmuxCommand};
 use rust_i18n::t;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use zyt_serial::{ControlLines, LineHold, LineParams, PortEvent, PortId, PortState};
+use zyterm::line::{ControlLines, LineHold, LineParams, PortEvent, PortId, PortState};
 
 impl Session {
     /// Connects to a serial port and follows it by its identity.
@@ -18,7 +18,7 @@ impl Session {
         target: PortId,
         path: String,
         params: LineParams,
-        holds: zyt_serial::LineHolds,
+        holds: zyterm::line::LineHolds,
     ) -> Result<()> {
         self.start_serial(target, path, params, holds, crate::serial::Serial::load()?)
     }
@@ -28,7 +28,7 @@ impl Session {
         target: PortId,
         path: String,
         params: LineParams,
-        holds: zyt_serial::LineHolds,
+        holds: zyterm::line::LineHolds,
         mut port: crate::serial::Serial,
     ) -> Result<()> {
         self.disconnect();
@@ -452,7 +452,7 @@ impl Session {
     /// only in the worker: the worker holds what is sent to it, and the value
     /// kept here is what the next port is opened with.
     pub fn set_lines_interval(&mut self, interval: Duration) -> Result<()> {
-        let range = zyt_serial::LINES_INTERVAL_RANGE;
+        let range = zyterm::line::LINES_INTERVAL_RANGE;
         let interval = interval.clamp(*range.start(), *range.end());
         self.lines_interval = interval;
         match &self.source {
@@ -486,8 +486,8 @@ impl Session {
     pub fn line_history(
         &self,
         count: usize,
-        out: &mut Vec<zyt_serial::LineSample>,
-    ) -> zyt_serial::LineScale {
+        out: &mut Vec<zyterm::line::LineSample>,
+    ) -> zyterm::line::LineScale {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.history(count, out),
             Source::Plugin { .. } | Source::Container { .. } | Source::Console { .. } => {
@@ -496,7 +496,7 @@ impl Session {
             }
             Source::None => {
                 out.clear();
-                zyt_serial::LineScale::default()
+                zyterm::line::LineScale::default()
             }
         }
     }
@@ -547,7 +547,7 @@ impl Session {
         if steps == 0 {
             return;
         }
-        let steps = (steps as usize).min(zyt_serial::LINE_HISTORY_SAMPLES);
+        let steps = (steps as usize).min(zyterm::line::LINE_HISTORY_SAMPLES);
 
         let sent = self.counters.bytes_out > self.sampled_out;
         let received = self.counters.bytes_in > self.sampled_in;
@@ -556,7 +556,7 @@ impl Session {
         let held = self.read_hold || self.held_for_selection() || self.waiting_to_be_read().1;
 
         let sample = |sent, received| {
-            zyt_serial::LineSample::new(&ControlLines::default(), false, held, sent, received)
+            zyterm::line::LineSample::new(&ControlLines::default(), false, held, sent, received)
         };
         for _ in 1..steps {
             self.console_history.push(sample(false, false));

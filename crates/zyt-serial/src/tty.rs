@@ -12,9 +12,9 @@
 //! neither its commands nor the modem lines.
 
 use crate::backend::PortHandle;
-use crate::error::{PortError, Result};
-use crate::lines::{ControlLines, LineEdges};
-use crate::params::{DataBits, FlowControl, LineParams, Parity, StopBits};
+use crate::{
+    ControlLines, DataBits, FlowControl, LineEdges, LineParams, Parity, PortError, Result, StopBits,
+};
 use std::ffi::CString;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};

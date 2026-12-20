@@ -64,7 +64,7 @@ use crate::ui::PLATE_GAP;
 use crate::ui::icons;
 use crate::ui::plates::Edge;
 use std::time::Duration;
-use zyt_serial::{LineSample, Signal};
+use zyterm::line::{LineSample, Signal};
 
 /// Which queue of the driver a row draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,10 +107,8 @@ struct Track {
 /// The rows, in the order they stand.
 ///
 /// What this side drives first, what the peer drives after it, and the data of
-/// each direction at the head of its own group. The order is here and not in
-/// `zyt-serial` because it is a question about reading a picture: the crate
-/// knows which signals there are and which of them this side drives, and a
-/// window is what knows the order they are read in.
+/// each direction at the head of its own group. The window defines the
+/// display order of the signals.
 const TRACKS: [Track; 12] = [
     Track {
         name: "TX",
@@ -371,7 +369,7 @@ fn draw_lane(
     width: f32,
     row: f32,
     bar: f32,
-    scale: zyt_serial::LineScale,
+    scale: zyterm::line::LineScale,
 ) {
     let (lane, _) = ui.allocate_exact_size(egui::vec2(width, row), egui::Sense::hover());
     let weak = ui.visuals().weak_text_color();
@@ -453,7 +451,7 @@ fn fill_color(ui: &egui::Ui, draw: Draw) -> egui::Color32 {
 fn stretches(
     samples: &[LineSample],
     draw: Draw,
-    scale: zyt_serial::LineScale,
+    scale: zyterm::line::LineScale,
 ) -> Vec<(std::ops::Range<usize>, f32)> {
     let share = |sample: &LineSample| match draw {
         Draw::Signal(signal) => f32::from(sample.has(signal)),
@@ -490,10 +488,10 @@ mod tests {
     /// A sample with one signal standing.
     fn standing(signal: Signal) -> LineSample {
         LineSample::new(
-            &zyt_serial::ControlLines {
+            &zyterm::line::ControlLines {
                 cts: signal == Signal::Cts,
                 ri: signal == Signal::Ring,
-                ..zyt_serial::ControlLines::default()
+                ..zyterm::line::ControlLines::default()
             },
             signal == Signal::Break,
             signal == Signal::Held,
@@ -552,7 +550,7 @@ mod tests {
     fn ranges(
         samples: &[LineSample],
         draw: Draw,
-        scale: zyt_serial::LineScale,
+        scale: zyterm::line::LineScale,
     ) -> Vec<std::ops::Range<usize>> {
         stretches(samples, draw, scale)
             .into_iter()
@@ -567,7 +565,7 @@ mod tests {
         let up = standing(Signal::Cts);
         let down = LineSample::default();
         let samples = [up, up, up, down, down, up];
-        let none = zyt_serial::LineScale::default();
+        let none = zyterm::line::LineScale::default();
 
         assert_eq!(
             ranges(&samples, Draw::Signal(Signal::Cts), none),
@@ -587,7 +585,7 @@ mod tests {
             ranges(
                 &samples,
                 Draw::Signal(Signal::Sent),
-                zyt_serial::LineScale::default()
+                zyterm::line::LineScale::default()
             ),
             vec![0..400]
         );
@@ -597,7 +595,7 @@ mod tests {
     /// the fullest of all stands the whole of it.
     #[test]
     fn a_queue_stands_at_its_share_of_the_fullest_it_has_been() {
-        let scale = zyt_serial::LineScale {
+        let scale = zyterm::line::LineScale {
             input: 400,
             output: 0,
         };
@@ -623,7 +621,7 @@ mod tests {
     #[test]
     fn a_queue_with_no_scale_behind_it_stands_at_nothing() {
         let samples = [LineSample::default().with_queues(7, 7)];
-        let none = zyt_serial::LineScale::default();
+        let none = zyterm::line::LineScale::default();
 
         assert!(stretches(&samples, Draw::Queue(Queue::Input), none).is_empty());
         assert!(stretches(&samples, Draw::Queue(Queue::Output), none).is_empty());
@@ -635,7 +633,7 @@ mod tests {
     /// begins another.
     #[test]
     fn a_queue_that_sat_at_one_depth_is_one_rectangle() {
-        let scale = zyt_serial::LineScale {
+        let scale = zyterm::line::LineScale {
             input: 10,
             output: 0,
         };

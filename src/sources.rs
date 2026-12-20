@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use zyt_config::ConfigStore;
-use zyt_serial::{LineParams, PortId};
+use zyterm::line::{LineParams, PortId};
 
 /// Directory holding the port files, below the configuration directory.
 pub const PORTS_DIR: &str = "lines";
@@ -163,7 +163,7 @@ pub struct PortMemory {
     /// that happened to be open: a board held in reset is held in reset across a
     /// replug, across a disconnect, and across a run of this program.
     #[serde(default)]
-    pub holds: zyt_serial::LineHolds,
+    pub holds: zyterm::line::LineHolds,
     /// Which of the lines this device shows in the status bar and in the plate.
     ///
     /// It is of the device because it is a fact about the device: which of its
@@ -289,7 +289,7 @@ pub fn load_ports(store: &ConfigStore) -> BTreeMap<PortId, PortMemory> {
                 Ok(key) => {
                     ports.insert(key, port.memory);
                 }
-                Err(error @ zyt_serial::PortError::Kind { .. }) => {
+                Err(error @ zyterm::line::PortError::Kind { .. }) => {
                     log::debug!("port {file}: {error}")
                 }
                 Err(error) => log::warn!("port {file}: {error}"),
@@ -384,14 +384,14 @@ mod tests {
         )
         .expect("a file written before the holds existed still parses");
 
-        assert_eq!(file.memory.holds, zyt_serial::LineHolds::default());
+        assert_eq!(file.memory.holds, zyterm::line::LineHolds::default());
         assert_eq!(
             file.memory.shown_lines,
             crate::config::ShownLines::default(),
             "and a file naming no letters shows the ones a row begins with"
         );
-        assert_eq!(file.memory.holds.rts, zyt_serial::LineHold::Auto);
-        assert_eq!(file.memory.holds.dtr, zyt_serial::LineHold::Auto);
+        assert_eq!(file.memory.holds.rts, zyterm::line::LineHold::Auto);
+        assert_eq!(file.memory.holds.dtr, zyterm::line::LineHold::Auto);
         assert_eq!(file.memory.line.baud_rate, 9600);
         assert!(
             !file.memory.source.block_caret,
@@ -467,9 +467,9 @@ mod tests {
                 ..LineParams::default()
             },
             baud_rates: vec![9600],
-            holds: zyt_serial::LineHolds {
-                rts: zyt_serial::LineHold::Down,
-                dtr: zyt_serial::LineHold::Up,
+            holds: zyterm::line::LineHolds {
+                rts: zyterm::line::LineHold::Down,
+                dtr: zyterm::line::LineHold::Up,
             },
             shown_lines: crate::config::ShownLines {
                 ring: true,

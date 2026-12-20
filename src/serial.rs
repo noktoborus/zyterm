@@ -7,11 +7,11 @@ use std::{
     time::Duration,
 };
 use zyt_bytes::ByteSwap;
-use zyt_serial::{
-    ControlLines, LineHold, LineParams, LineSample, LineScale, PortError, PortEvent, PortInfo,
-    PortStatus, Result,
-};
 use zyterm::Instance;
+use zyterm::line::{
+    ControlLines, LineHold, LineParams, LineSample, LineScale, Notify, PortError, PortEvent,
+    PortInfo, PortState, PortStatus, Result,
+};
 
 struct Driver(Instance);
 
@@ -82,7 +82,7 @@ impl Serial {
     }
 
     /// Attach the line before the driver can publish its first input.
-    pub fn open(&mut self, options: serde_json::Value, ring: zyt_serial::Notify) -> Result<()> {
+    pub fn open(&mut self, options: serde_json::Value, ring: Notify) -> Result<()> {
         self.driver.get_mut().unwrap().0.notify_with(ring);
         self.call(c"open", options)
     }
@@ -90,7 +90,7 @@ impl Serial {
     /// Read the supervisor snapshot without polling the device.
     pub fn status(&self) -> PortStatus {
         self.call(c"status", ()).unwrap_or_else(|_| PortStatus {
-            state: zyt_serial::PortState::Disconnected,
+            state: PortState::Disconnected,
             path: None,
             lines: Default::default(),
             held_break: false,

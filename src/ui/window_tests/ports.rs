@@ -1,7 +1,7 @@
 //! The menu of the sources with two ports of one USB device.
 
 use egui_kittest::kittest::Queryable;
-use zyt_serial::{PortInfo, PortKind, UsbInfo};
+use zyterm::line::{PortInfo, PortKind, UsbInfo};
 
 use super::window;
 
@@ -69,9 +69,9 @@ fn the_status_bar_shows_the_line_the_driver_has() {
     window
         .harness
         .state_mut()
-        .set_line_params(zyt_serial::LineParams {
+        .set_line_params(zyterm::line::LineParams {
             baud_rate: 250_000,
-            ..zyt_serial::LineParams::default()
+            ..zyterm::line::LineParams::default()
         });
     window.step_until("the rounded speed", |window| window.shows("230400 8N1"));
 
@@ -95,17 +95,17 @@ fn a_press_on_a_line_sets_it_by_hand_and_the_menu_hands_it_back() {
     let level = |window: &super::Window| window.device.lock().unwrap().dtr;
     assert_eq!(
         held(&window),
-        zyt_serial::LineHold::Auto,
+        zyterm::line::LineHold::Auto,
         "the driver by default"
     );
 
     window.harness.get_by_label("DTR").click();
     window.step_until("DTR up by hand", |window| level(window) == Some(true));
-    assert_eq!(held(&window), zyt_serial::LineHold::Up);
+    assert_eq!(held(&window), zyterm::line::LineHold::Up);
 
     window.harness.get_by_label("DTR").click();
     window.step_until("DTR down by hand", |window| level(window) == Some(false));
-    assert_eq!(held(&window), zyt_serial::LineHold::Down);
+    assert_eq!(held(&window), zyterm::line::LineHold::Down);
 
     window.harness.get_by_label("DTR").click();
     window.step_until("DTR up again", |window| level(window) == Some(true));
@@ -117,7 +117,7 @@ fn a_press_on_a_line_sets_it_by_hand_and_the_menu_hands_it_back() {
     window.harness.key_press(egui::Key::ArrowUp);
     window.harness.key_press(egui::Key::Enter);
     window.step_until("DTR given to the driver", |window| {
-        held(window) == zyt_serial::LineHold::Auto
+        held(window) == zyterm::line::LineHold::Auto
     });
     window.step_until("DTR on the level of the open", |window| {
         level(window) == Some(false)

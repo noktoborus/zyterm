@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, Mutex};
 use zyt_script::{PortLines, PortParams, PortSwitch};
-use zyt_serial::{DataBits, FlowControl, LineHold, LineParams, Parity, StopBits};
+use zyterm::line::{DataBits, FlowControl, LineHold, LineParams, Parity, StopBits};
 
 /// The names a script gives the values of the line.
 const DATA_BITS: [(u8, DataBits); 4] = [

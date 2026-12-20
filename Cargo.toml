@@ -130,9 +130,7 @@ uuid.workspace = true
 zyt-config.workspace = true
 zyt-files.workspace = true
 zyt-keymux.workspace = true
-zyt-pty.workspace = true
 zyt-script.workspace = true
-zyt-serial.workspace = true
 zyt-term.workspace = true
 zyt-bytes.workspace = true
 zyt-term-egui.workspace = true
@@ -162,6 +160,8 @@ tempfile.workspace = true
 egui_kittest = { workspace = true, features = ["eframe"] }
 portable-pty.workspace = true
 serde_yaml_ng.workspace = true
+zyt-pty.workspace = true
+zyt-serial.workspace = true
 
 [[example]]
 name = "echo"

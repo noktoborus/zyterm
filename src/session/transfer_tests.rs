@@ -5,7 +5,7 @@ use super::*;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use zyt_script::Targets;
-use zyt_serial::{ControlLines, LineParams, PortBackend, PortHandle, PortId};
+use zyt_serial::{ControlLines, LineParams, PortBackend, PortHandle};
 
 /// A device that records what the application writes and hands back what
 /// the test injects.
@@ -137,10 +137,10 @@ pub(crate) fn connected() -> (Session, Arc<Mutex<Device>>) {
     }));
     session
         .start_serial(
-            PortId::Path("/dev/fake".to_string()),
+            zyterm::line::PortId::Path("/dev/fake".to_string()),
             "/dev/fake".to_string(),
-            LineParams::default(),
-            zyt_serial::LineHolds::default(),
+            zyterm::line::LineParams::default(),
+            zyterm::line::LineHolds::default(),
             unsafe { crate::serial::Serial::fixture(fake) },
         )
         .expect("the fake port opens");
@@ -829,8 +829,8 @@ fn a_run_drives_the_port_and_the_session_follows() {
     let told = session.take_told();
     assert!(told.is_empty(), "the run did what it was for: {told:?}");
     assert_eq!(session.params.baud_rate, 9600);
-    assert_eq!(session.params.parity, zyt_serial::Parity::Even);
-    assert_eq!(session.rts_hold, zyt_serial::LineHold::Up);
+    assert_eq!(session.params.parity, zyterm::line::Parity::Even);
+    assert_eq!(session.rts_hold, zyterm::line::LineHold::Up);
     assert!(session.take_params_of_run());
     assert!(!session.take_params_of_run(), "once");
 }

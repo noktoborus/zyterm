@@ -26,7 +26,7 @@
 //! what they are painted in and how wide a bar is are questions about a window,
 //! and the answer to all of them is somewhere else.
 
-use crate::lines::{ControlLines, LineEdges};
+use super::lines::{ControlLines, LineEdges};
 use std::collections::VecDeque;
 
 /// How many polls of the lines the history keeps.

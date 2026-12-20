@@ -26,22 +26,12 @@ mod backend;
 mod comm;
 mod enumerate;
 mod error;
-mod history;
-mod lines;
-mod params;
+mod model;
 mod supervisor;
 #[cfg(target_os = "linux")]
 mod tty;
 
 pub use backend::{PortBackend, PortHandle, SystemBackend};
-pub use enumerate::{PortId, PortInfo, PortKind, UsbInfo, accessible_ports, available_ports};
-pub use error::{PortError, Result};
-pub use history::{LINE_HISTORY_SAMPLES, LineHistory, LineSample, LineScale, Signal};
-pub use lines::{ControlLines, LineEdges, LineHold, LineHolds};
-pub use params::{
-    COMMON_BAUD_RATES, DataBits, FlowControl, HUPCL_SUPPORTED, LineParams, Parity, StopBits,
-};
-pub use supervisor::{
-    APPLY_LIMIT, DEFAULT_LINES_INTERVAL, LINES_INTERVAL_RANGE, Notify, PortEvent, PortState,
-    PortStatus, PortSupervisor, STOP_LIMIT, SupervisorConfig,
-};
+pub use enumerate::{accessible_ports, available_ports};
+pub use model::*;
+pub use supervisor::{APPLY_LIMIT, PortSupervisor, STOP_LIMIT, SupervisorConfig};

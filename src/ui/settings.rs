@@ -698,7 +698,7 @@ fn console_fields(ui: &mut egui::Ui, app: &mut App, index: usize) {
         .get(index)
         .map(|console| console.memory.variable_map())
         .unwrap_or_default();
-    let shell = zyt_pty::default_shell();
+    let shell = crate::consoles::default_shell();
     let field = crate::ui::widgets::monospace_width(ui, CONSOLE_FIELD);
 
     let App {
@@ -972,7 +972,7 @@ fn is_environment_name(point: char) -> bool {
 /// letters in a wrapped row were eight switches of three letters each and nothing
 /// saying which line any of them was, so the page could be read by whoever wrote
 /// it and by nobody else.
-fn shown_lines(ui: &mut egui::Ui, app: &mut App, id: &zyt_serial::PortId) {
+fn shown_lines(ui: &mut egui::Ui, app: &mut App, id: &zyterm::line::PortId) {
     use crate::config::StatusLine;
 
     ui.label(egui::RichText::new(t!("settings.shown_lines")).strong());
@@ -1018,7 +1018,7 @@ fn shown_lines(ui: &mut egui::Ui, app: &mut App, id: &zyt_serial::PortId) {
 /// rather than a word the pointer has to be rested on: what they decide happens
 /// at the two moments nobody is watching — when the port opens and when it
 /// closes — so the page is where they have to be readable.
-fn line_flags(ui: &mut egui::Ui, app: &mut App, id: &zyt_serial::PortId) {
+fn line_flags(ui: &mut egui::Ui, app: &mut App, id: &zyterm::line::PortId) {
     ui.label(egui::RichText::new(t!("settings.line_flags")).strong());
 
     let mut params = app
@@ -1039,7 +1039,7 @@ fn line_flags(ui: &mut egui::Ui, app: &mut App, id: &zyt_serial::PortId) {
         .changed();
         ui.label(t!("settings.flush_on_open"));
     });
-    if zyt_serial::HUPCL_SUPPORTED {
+    if zyterm::line::HUPCL_SUPPORTED {
         ui.horizontal(|ui| {
             changed |=
                 crate::ui::widgets::switch(ui, &mut params.hupcl, &t!("settings.hupcl")).changed();
@@ -1066,7 +1066,7 @@ fn line_flags(ui: &mut egui::Ui, app: &mut App, id: &zyt_serial::PortId) {
 /// line under it to run at any speed at all. Left empty it is the shared list
 /// of the settings, so a device is given a list of its own only when it wants
 /// one nobody else does.
-fn baud_rates(ui: &mut egui::Ui, app: &mut App, id: &zyt_serial::PortId) {
+fn baud_rates(ui: &mut egui::Ui, app: &mut App, id: &zyterm::line::PortId) {
     ui.label(egui::RichText::new(t!("settings.baud_rates")).strong());
 
     let own = app

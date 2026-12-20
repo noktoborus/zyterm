@@ -7,7 +7,7 @@
 use zyt_config::ConfigError;
 use zyt_keymux::KeymapError;
 use zyt_script::ScriptError;
-use zyt_serial::PortError;
+use zyterm::line::PortError;
 
 /// An error and the chain of what caused it, as one line.
 ///

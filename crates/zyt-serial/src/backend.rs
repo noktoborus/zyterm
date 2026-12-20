@@ -5,9 +5,7 @@
 //! Nothing here knows which of the two it was built with beyond the one import
 //! below.
 
-use crate::error::Result;
-use crate::lines::{ControlLines, LineEdges};
-use crate::params::LineParams;
+use crate::{ControlLines, LineEdges, LineParams, Result};
 use std::time::Duration;
 
 #[cfg(windows)]

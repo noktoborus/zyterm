@@ -17,10 +17,10 @@ use zyt_keymux::{
     Dispatch, KeyDispatcher, KeyStroke, Keymap, default_keymap,
 };
 use zyt_script::{Direction, Target, Targets};
-use zyt_serial::{PortId, PortInfo};
 use zyt_term::SelectionStep as Step;
 use zyt_term::{Command, SearchDirection};
 use zyt_term_egui::{TerminalFont, TerminalTheme};
+use zyterm::line::{PortId, PortInfo};
 
 /// Context active while the file dialog is shown.
 const CONTEXT_FILE_DIALOG: &str = "file_dialog";
@@ -332,7 +332,7 @@ pub struct UiState {
     pub plates: crate::ui::plates::Plates,
     /// The samples that plate last drew, kept so that copying them out of the
     /// worker allocates once and not once a frame.
-    pub signal_samples: Vec<zyt_serial::LineSample>,
+    pub signal_samples: Vec<zyterm::line::LineSample>,
     /// The one value of the settings that is open for writing, if any.
     pub editing: crate::ui::widgets::Editing,
     /// The window asking for the values a console needs, while it stands.
@@ -912,7 +912,7 @@ impl App {
 
     /// Line parameters remembered for one device, or the ones a device that was
     /// never used starts with.
-    pub fn line_for(&self, id: &PortId) -> zyt_serial::LineParams {
+    pub fn line_for(&self, id: &PortId) -> zyterm::line::LineParams {
         self.ports_memory
             .get(id)
             .map(|memory| memory.line)
@@ -926,7 +926,7 @@ impl App {
     /// of one board — this one is held in reset, that one is not — and a hold
     /// carried over to whatever is plugged in next would drive a line nobody
     /// asked about.
-    pub fn holds_for(&self, id: &PortId) -> zyt_serial::LineHolds {
+    pub fn holds_for(&self, id: &PortId) -> zyterm::line::LineHolds {
         self.ports_memory
             .get(id)
             .map(|memory| memory.holds)
@@ -951,7 +951,7 @@ impl App {
     /// a thing a device has. A board held in reset is held in reset after a
     /// disconnect and after this program is started again, which is what the
     /// worker already does across a replug.
-    pub fn set_line_hold(&mut self, dtr: bool, hold: zyt_serial::LineHold) {
+    pub fn set_line_hold(&mut self, dtr: bool, hold: zyterm::line::LineHold) {
         let outcome = match dtr {
             true => self.session.set_dtr(hold),
             false => self.session.set_rts(hold),
@@ -975,14 +975,14 @@ impl App {
     /// The level is the one read back from the driver, so taking a line by hand
     /// does not move it: a line that moved when it was taken would be a pulse on
     /// the reset of a board.
-    fn hold_of_level(&self, dtr: bool, flip: bool) -> zyt_serial::LineHold {
+    fn hold_of_level(&self, dtr: bool, flip: bool) -> zyterm::line::LineHold {
         let up = match dtr {
             true => self.session.lines.dtr_up(),
             false => self.session.lines.rts_up(),
         };
         match up != flip {
-            true => zyt_serial::LineHold::Up,
-            false => zyt_serial::LineHold::Down,
+            true => zyterm::line::LineHold::Up,
+            false => zyterm::line::LineHold::Down,
         }
     }
 
@@ -1004,7 +1004,7 @@ impl App {
             false => self.session.rts_hold,
         };
         let hold = match manual {
-            false => zyt_serial::LineHold::Auto,
+            false => zyterm::line::LineHold::Auto,
             true if held.is_forced() => return,
             true => self.hold_of_level(dtr, false),
         };
@@ -1277,7 +1277,7 @@ impl App {
     /// A line is a thing a device has, so what is written down is written down
     /// for a device: the session is asked which one it is on, and a session
     /// that is on a console is a session with no line to remember.
-    pub fn set_line_params(&mut self, params: zyt_serial::LineParams) {
+    pub fn set_line_params(&mut self, params: zyterm::line::LineParams) {
         if params == self.session.params {
             return;
         }

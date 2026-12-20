@@ -2,7 +2,7 @@
 //! directory.
 
 use serde::{Deserialize, Serialize};
-use zyt_serial::LineParams;
+use zyterm::line::LineParams;
 
 mod debug;
 
@@ -42,12 +42,12 @@ pub const READ_BUFFER_SIZES: std::ops::RangeInclusive<usize> = 1..=65_536;
 
 /// Milliseconds between two readings of the modem lines, before the user
 /// changes it.
-pub const DEFAULT_LINES_INTERVAL: u32 = ms(zyt_serial::DEFAULT_LINES_INTERVAL);
+pub const DEFAULT_LINES_INTERVAL: u32 = ms(zyterm::line::DEFAULT_LINES_INTERVAL);
 
 /// The shortest and the longest wait the settings offer for it, in
 /// milliseconds.
 pub const LINES_INTERVAL_MS: std::ops::RangeInclusive<u32> =
-    ms(*zyt_serial::LINES_INTERVAL_RANGE.start())..=ms(*zyt_serial::LINES_INTERVAL_RANGE.end());
+    ms(*zyterm::line::LINES_INTERVAL_RANGE.start())..=ms(*zyterm::line::LINES_INTERVAL_RANGE.end());
 
 /// A span of the port worker as the settings write it, in whole milliseconds.
 const fn ms(span: std::time::Duration) -> u32 {
@@ -1189,7 +1189,7 @@ fn default_lines_interval() -> u32 {
 
 /// Baud rates offered before the user changes the list.
 pub fn default_baud_rates() -> Vec<u32> {
-    zyt_serial::COMMON_BAUD_RATES.to_vec()
+    zyterm::line::COMMON_BAUD_RATES.to_vec()
 }
 
 /// One line the status bar can be asked to show, and the plate with it.
@@ -1280,16 +1280,16 @@ impl StatusLine {
     }
 
     /// The track of the plate it stands for.
-    pub fn signal(self) -> zyt_serial::Signal {
+    pub fn signal(self) -> zyterm::line::Signal {
         match self {
-            Self::Break => zyt_serial::Signal::Break,
-            Self::Hold => zyt_serial::Signal::Held,
-            Self::Rts => zyt_serial::Signal::Rts,
-            Self::Dtr => zyt_serial::Signal::Dtr,
-            Self::Cts => zyt_serial::Signal::Cts,
-            Self::Dsr => zyt_serial::Signal::Dsr,
-            Self::Carrier => zyt_serial::Signal::Carrier,
-            Self::Ring => zyt_serial::Signal::Ring,
+            Self::Break => zyterm::line::Signal::Break,
+            Self::Hold => zyterm::line::Signal::Held,
+            Self::Rts => zyterm::line::Signal::Rts,
+            Self::Dtr => zyterm::line::Signal::Dtr,
+            Self::Cts => zyterm::line::Signal::Cts,
+            Self::Dsr => zyterm::line::Signal::Dsr,
+            Self::Carrier => zyterm::line::Signal::Carrier,
+            Self::Ring => zyterm::line::Signal::Ring,
         }
     }
 }
@@ -1388,7 +1388,7 @@ impl ShownLines {
     /// A signal with no letter in the row is drawn always: the two directions of
     /// the data are the thing the tracks of the lines are read against, so a
     /// picture without them answers nothing.
-    pub fn draws(self, signal: zyt_serial::Signal) -> bool {
+    pub fn draws(self, signal: zyterm::line::Signal) -> bool {
         StatusLine::ALL
             .into_iter()
             .find(|line| line.signal() == signal)
@@ -1657,7 +1657,7 @@ mod tests {
             }
         }
 
-        let signals: Vec<zyt_serial::Signal> = StatusLine::ALL
+        let signals: Vec<zyterm::line::Signal> = StatusLine::ALL
             .into_iter()
             .map(StatusLine::signal)
             .collect();
@@ -1688,8 +1688,8 @@ mod tests {
             ring: false,
         };
 
-        assert!(nothing.draws(zyt_serial::Signal::Sent));
-        assert!(nothing.draws(zyt_serial::Signal::Received));
+        assert!(nothing.draws(zyterm::line::Signal::Sent));
+        assert!(nothing.draws(zyterm::line::Signal::Received));
         for line in StatusLine::ALL {
             assert!(!nothing.draws(line.signal()), "{}", line.label());
         }
@@ -1699,7 +1699,7 @@ mod tests {
             ring: true,
             ..ShownLines::default()
         };
-        for signal in zyt_serial::Signal::ALL {
+        for signal in zyterm::line::Signal::ALL {
             assert!(all.draws(signal), "{signal:?}");
         }
     }
@@ -2072,7 +2072,7 @@ mod profile_tests {
     #[test]
     fn the_wait_between_two_readings_is_one_the_worker_takes() {
         let settings = Settings::default();
-        let range = zyt_serial::LINES_INTERVAL_RANGE;
+        let range = zyterm::line::LINES_INTERVAL_RANGE;
         let wait = std::time::Duration::from_millis(u64::from(settings.lines_interval));
 
         assert!(range.contains(&wait), "{wait:?}");

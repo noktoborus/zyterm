@@ -85,17 +85,8 @@ fn window_size(columns: u16, rows: u16, cell: (u16, u16)) -> PtySize {
     }
 }
 
-/// Shell of the platform, taken from the environment when possible.
-pub fn default_shell() -> String {
-    #[cfg(windows)]
-    {
-        std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_string())
-    }
-    #[cfg(not(windows))]
-    {
-        std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string())
-    }
-}
+mod shell;
+pub use shell::default_shell;
 
 /// How long the reading waits for the window to take what it has before it
 /// looks at whether it is still wanted.

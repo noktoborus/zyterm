@@ -278,7 +278,7 @@ fn serial_library_drives_the_window_through_a_pty() {
     let session = &mut w.harness.state_mut().session;
     session
         .connect_serial(
-            zyt_serial::PortId::Path(path.clone()),
+            zyterm::line::PortId::Path(path.clone()),
             path,
             Default::default(),
             Default::default(),

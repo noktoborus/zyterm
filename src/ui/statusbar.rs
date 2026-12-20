@@ -1256,7 +1256,7 @@ fn hold_switch(app: &mut App, ui: &mut egui::Ui) {
     };
     let hint = match (app.session.is_serial(), app.session.params.flow_control) {
         (false, _) => t!("hold.console"),
-        (true, zyt_serial::FlowControl::None) => t!("hold.without_flow"),
+        (true, zyterm::line::FlowControl::None) => t!("hold.without_flow"),
         (true, _) => t!("hold.with_flow"),
     };
     let reason = match by_selection && !app.session.read_hold {

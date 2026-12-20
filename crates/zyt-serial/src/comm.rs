@@ -15,9 +15,9 @@
 //! platform can be asked for.
 
 use crate::backend::PortHandle;
-use crate::error::{PortError, Result};
-use crate::lines::{ControlLines, LineEdges};
-use crate::params::{DataBits, FlowControl, LineParams, Parity, StopBits};
+use crate::{
+    ControlLines, DataBits, FlowControl, LineEdges, LineParams, Parity, PortError, Result, StopBits,
+};
 use std::time::Duration;
 
 /// Opens one port and hands it over as the handle the supervisor drives. The

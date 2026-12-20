@@ -31,8 +31,6 @@ zyterm (binary: eframe, rust-i18n, dark-light, egui-file-dialog,
           egui-plate-menu (git, egui + nucleo-matcher),
           fontconfig (linux), fontdb (windows),
           sys-locale, memmap2)
-├── zyt-serial    libc (linux), serialport (windows)
-├── zyt-pty       portable-pty
 ├── zyt-term      alacritty_terminal
 ├── zyt-term-egui egui + zyt-term
 ├── zyt-keymux    serde_yaml_ng + nucleo-matcher
@@ -41,12 +39,19 @@ zyterm (binary: eframe, rust-i18n, dark-light, egui-file-dialog,
 ├── zyt-config    directories + serde_yaml_ng
 ├── zyt-tmux      memchr: the protocol of tmux control mode
 └── zyt-bytes     payload buffer, optional Tokio waits
+
+Source libraries
+├── console       zyt-pty, portable-pty
+├── containers    Bollard
+└── serial        zyt-serial, libc (Linux), serialport (Windows)
 ```
 
 No library crate depends on another, except `zyt-term-egui`, which renders
 `zyt-term`, and the three that carry payload — `zyt-serial`, `zyt-pty`,
-`zyt-script` — which share its buffer, `zyt-bytes`. Only the binary knows all of them and only the binary holds user
-facing text. What a caller has to know about a crate is in its own README.
+`zyt-script` — which share its buffer, `zyt-bytes`. The host and the plugins compile the same value definitions for
+line controls and the same shell resolver. The UI uses `zyterm::line`.
+Device access and PTY workers stay in the plugins. The normal host
+dependency graph excludes both driver crates. What a caller has to know about a crate is in its own README.
 `egui-plate-menu` is a project of its own, https://github.com/noktoborus/egui-plate-menu,
 shared with other applications and taken at one commit (`RULE plate_menu.shared`).
 

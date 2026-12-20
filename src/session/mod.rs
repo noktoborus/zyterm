@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use zyt_script::{Direction, Line as _, ScriptRun};
-use zyt_serial::{ControlLines, LineHold, LineParams};
 use zyt_term::{Terminal, TerminalConfig};
+use zyterm::line::{ControlLines, LineHold, LineParams};
 
 #[cfg(test)]
 use zyt_script::Targets;
@@ -345,7 +345,7 @@ pub struct Session {
     rate: crate::rate::RateMeter,
     /// The bytes that came, as far as the rate counted them.
     rated: u64,
-    console_history: zyt_serial::LineHistory,
+    console_history: zyterm::line::LineHistory,
     last_sample: Option<Instant>,
     sampled_in: u64,
     sampled_out: u64,
@@ -443,10 +443,10 @@ impl Session {
             run: None,
             runs: 0,
             read_buffer: None,
-            lines_interval: zyt_serial::DEFAULT_LINES_INTERVAL,
+            lines_interval: zyterm::line::DEFAULT_LINES_INTERVAL,
             rate: crate::rate::RateMeter::new(),
             rated: 0,
-            console_history: zyt_serial::LineHistory::new(),
+            console_history: zyterm::line::LineHistory::new(),
             last_sample: None,
             sampled_in: 0,
             sampled_out: 0,
