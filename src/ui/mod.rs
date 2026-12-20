@@ -15,6 +15,7 @@ pub mod icons;
 pub mod menu;
 mod panes;
 pub mod plates;
+pub(crate) mod plugin_form;
 pub mod search;
 mod selection;
 pub mod settings;

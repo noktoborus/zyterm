@@ -202,6 +202,8 @@ pub enum AskSource {
     Console(ConsoleId),
     /// A running container selected by ID.
     Container(crate::containers::Target),
+    /// A static profile form for one selected plugin target.
+    Plugin(Box<crate::ui::plugin_form::Draft>),
 }
 
 /// Values to fill in before opening a source.
@@ -3944,7 +3946,10 @@ impl App {
             self.source_menu = false;
             self.containers.close();
             for t in &mut self.plugins {
-                t.close_list();
+                if !matches!(self.ui.ask.as_ref().map(|ask| &ask.source), Some(AskSource::Plugin(draft)) if draft.kind == t.kind)
+                {
+                    t.close_list();
+                }
             }
             self.sources_listed = None;
             return;

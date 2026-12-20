@@ -2143,3 +2143,15 @@ settings.plugin_key:
 settings.plugin_scan:
   en: Open the source menu to find devices
   ru: Откройте меню источников для поиска устройств
+plugin.new:
+  en: New profile
+  ru: Новый профиль
+plugin.remember:
+  en: Save these answers to a profile
+  ru: Сохранить ответы в профиле
+plugin.name:
+  en: Profile name
+  ru: Имя профиля
+plugin.duplicate:
+  en: This name is already in use for this target
+  ru: Для этого устройства уже есть профиль с таким именем

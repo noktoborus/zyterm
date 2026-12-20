@@ -72,7 +72,9 @@ pub unsafe extern "C" fn zyt_source_v1(s: *mut abi::Step) {
         }
         Some(b"open") => {
             if state.scans != 0 {
-                if s.args.is_null() || unsafe { CStr::from_ptr(s.args) } != c"{\"target\":\"a:1\"}"
+                if s.args.is_null()
+                    || unsafe { CStr::from_ptr(s.args) }
+                        != c"{\"profile\":{\"baud\":9600},\"target\":\"a:1\"}"
                 {
                     return reply(s.id, c"error");
                 }

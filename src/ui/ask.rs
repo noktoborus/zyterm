@@ -117,7 +117,13 @@ pub fn draw(app: &mut App, context: &egui::Context) {
     let mut connect = None;
     let base = egui::Id::unique("ask");
 
-    let title = match &ask.source {
+    let title = match &mut ask.source {
+        AskSource::Plugin(draft) => {
+            if draft.draw(app, context) {
+                app.ui.ask = Some(ask);
+            }
+            return;
+        }
         AskSource::Console(id) => app.console_shown(*id),
         AskSource::Container(target) => format!("{} / {}", target.engine, target.name),
     };

@@ -38,11 +38,28 @@ pub struct Field {
     /// Value type in the manifest.
     #[serde(rename = "type")]
     pub kind: String,
+    /// Value used until the user supplies an override.
     #[serde(default)]
-    default: Option<serde_json::Value>,
+    pub default: Option<serde_json::Value>,
+    /// Mask a temporary profile string and exclude it from saved answers.
+    #[serde(default)]
+    pub sensitive: bool,
     choices_from: Option<String>,
     min: Option<i64>,
     max: Option<i64>,
+}
+
+/// Answers saved by the user for one source and target.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Profile {
+    /// Source type within the plugin.
+    pub kind: String,
+    /// Discovery ID, absent for fixed sources.
+    pub target: Option<String>,
+    /// User-facing name, independent of the stored profile ID.
+    pub name: String,
+    /// Last explicitly saved answers.
+    pub values: Map<String, Value>,
 }
 
 /// Saved plugin settings. Retain fields for unavailable types and libraries.
@@ -53,6 +70,9 @@ pub struct PluginSettings {
     pub general: Map<String, Value>,
     /// Overrides keyed by source type ID.
     pub types: BTreeMap<String, Map<String, Value>>,
+    /// Named profiles by stable host ID.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub profiles: BTreeMap<String, Profile>,
 }
 
 /// Validated description of a library and the source types it provides.
@@ -114,6 +134,9 @@ impl Field {
         if !identifier(&self.key) || !self.label.valid() {
             return false;
         }
+        if self.sensitive && (self.kind != "string" || self.default.is_some()) {
+            return false;
+        }
         let integer = self.kind == "integer";
         if (!integer && (self.min.is_some() || self.max.is_some()))
             || self.min.zip(self.max).is_some_and(|(lo, hi)| lo > hi)
@@ -167,6 +190,7 @@ impl Manifest {
             if !identifier(&t.id)
                 || !ids.insert(&t.id)
                 || !t.name.valid()
+                || t.general.iter().any(|f| f.sensitive)
                 || !t.capabilities.iter().all(|c| identifier(c))
             {
                 return Err(invalid(format!("invalid or duplicate source {}", t.id)));
@@ -195,7 +219,7 @@ impl Manifest {
             .ok_or_else(|| invalid("unknown source type"))?;
         if t.capabilities.iter().any(|c| c != "discover")
             || t.general.iter().any(|f| f.kind == "choice")
-            || !t.profile.is_empty()
+            || t.profile.iter().any(|f| f.kind == "choice")
         {
             return Err(invalid("source requires unsupported setup"));
         }
@@ -215,6 +239,14 @@ impl Manifest {
             .iter()
             .find(|t| t.id == kind)
             .map(|t| (self.id.as_str(), t.general.as_slice()))
+    }
+
+    /// Return the profile fields without loading a library.
+    pub fn profile(&self, kind: &str) -> Option<(&str, &[Field])> {
+        self.types
+            .iter()
+            .find(|t| t.id == kind)
+            .map(|t| (self.id.as_str(), t.profile.as_slice()))
     }
 
     /// Resolve declared settings before loading code. Ignore keys owned by other types.
@@ -294,6 +326,15 @@ mod tests {
                 .extend(change.as_object().unwrap().clone());
             assert!(!valid(&bad));
         }
+        let secret =
+            json!({"key":"pin","type":"string","sensitive":true,"label":{"en":"PIN","ru":"ПИН"}});
+        m["types"][0]["general"] = json!([secret]);
+        assert!(!valid(&m));
+        m["types"][0]["general"] = json!([]);
+        m["types"][0]["profile"] = json!([secret]);
+        assert!(valid(&m));
+        m["types"][0]["profile"][0]["default"] = json!("value");
+        assert!(!valid(&m));
         let f =
             json!({"key":"speed","type":"integer","min":1,"label":{"en":"Speed","ru":"Скорость"}});
         m["types"][0]["profile"] = json!([f]);

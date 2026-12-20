@@ -99,9 +99,13 @@ pub fn draw(app: &mut App, context: &egui::Context) {
             } else {
                 target.name(app.settings.locale.code()).to_owned()
             };
+            if let Some(ask) = super::plugin_form::wanted(target, key, &shown) {
+                app.ui.ask = Some(ask);
+                return;
+            }
             let outcome = app
                 .session
-                .connect_plugin(target, key, shown, context.clone());
+                .connect_plugin(target, key, shown, None, context.clone());
             app.report(outcome);
         }
         return;

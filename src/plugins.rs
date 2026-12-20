@@ -60,7 +60,7 @@ pub struct Target {
     pub kind: String,
     /// Static settings are available before the library loads.
     pub manifest: io::Result<Arc<Manifest>>,
-    initial_args: io::Result<Option<CString>>,
+    initial_args: io::Result<Option<serde_json::Value>>,
     busy: Arc<AtomicBool>,
     idle: Option<Arc<Connection>>,
     active: Weak<Connection>,
@@ -102,7 +102,7 @@ impl Target {
         kind: String,
         manifest: io::Result<Arc<Manifest>>,
         rows: Option<Vec<Entry>>,
-        initial_args: Option<CString>,
+        initial_args: Option<serde_json::Value>,
     ) -> Self {
         Self {
             kind,
@@ -121,18 +121,13 @@ impl Target {
     /// Apply settings to the next worker. A live session keeps its original values.
     pub fn configure(&mut self, settings: &Settings) {
         if let Ok(m) = &self.manifest {
-            self.initial_args = m
-                .general(&self.kind, &settings.plugin_settings)
-                .and_then(|args| {
-                    args.map(|v| CString::new(v.to_string()).map_err(Error::other))
-                        .transpose()
-                });
+            self.initial_args = m.general(&self.kind, &settings.plugin_settings);
         }
     }
 
     /// Keep the local engine endpoint with its discovery worker.
     pub fn engine(name: &str, path: String) -> Self {
-        let args = CString::new(serde_json::json!({"path":path}).to_string()).unwrap();
+        let args = serde_json::json!({"path":path});
         Self::new(
             name.to_ascii_lowercase(),
             bundled("containers").map(Arc::new),
@@ -206,12 +201,12 @@ impl Target {
                 self.pending = None;
                 self.failed = rows.is_none();
                 if let Some(rows) = &rows
-                    && self
-                        .manifest
-                        .as_ref()
-                        .ok()
-                        .and_then(|m| m.fields(&self.kind))
-                        .is_some_and(|(_, fields)| fields.iter().any(|f| f.kind == "target_set"))
+                    && self.manifest.as_ref().ok().is_some_and(|m| {
+                        [m.fields(&self.kind), m.profile(&self.kind)]
+                            .into_iter()
+                            .flatten()
+                            .any(|(_, fields)| fields.iter().any(|f| f.kind == "target_set"))
+                    })
                 {
                     self.choices = rows
                         .iter()
@@ -235,6 +230,7 @@ impl Target {
     pub fn start(
         &mut self,
         id: Option<&str>,
+        profile: Option<serde_json::Value>,
         limit: usize,
         ring: Arc<dyn Fn() + Send + Sync>,
         ctx: egui::Context,
@@ -249,7 +245,14 @@ impl Target {
         };
         self.active = Arc::downgrade(&w);
         self.close_list();
-        w.open(id.map(|id| serde_json::json!({"target":id})), limit, ring)?;
+        let mut args = match id {
+            Some(id) => Some(serde_json::json!({"target":id})),
+            None => self.initial_args.as_ref().ok().cloned().flatten(),
+        };
+        if let Some(profile) = profile {
+            args.get_or_insert_with(|| serde_json::json!({}))["profile"] = profile;
+        }
+        w.open(args, limit, ring)?;
         Ok(w)
     }
 
@@ -270,7 +273,10 @@ impl Target {
             .initial_args
             .as_ref()
             .map_err(|e| Error::new(e.kind(), e.to_string()))?
-            .clone();
+            .as_ref()
+            .filter(|_| self.rows.is_some())
+            .map(|v| CString::new(v.to_string()))
+            .transpose()?;
         Connection::spawn(
             format!("plugin-{kind}"),
             move |io, sizes| {
@@ -373,12 +379,7 @@ impl Buffers {
                 && opening.is_none()
             {
                 opening = Some(Instant::now() + timeout);
-                plugin.step(
-                    1,
-                    Some((c"open", open.args.as_deref().or(initial_args.as_deref()))),
-                    &[],
-                    true,
-                )?
+                plugin.step(1, Some((c"open", open.args.as_deref())), &[], true)?
             } else if request != 0 && request != last {
                 last = request;
                 scan = Some(Instant::now() + timeout);
@@ -695,8 +696,7 @@ absent:
         let mut restored: Settings = serde_yaml_ng::from_str(&yaml).unwrap();
         assert_eq!(restored.plugin_settings, settings.plugin_settings);
         let target = targets(&restored).pop().unwrap();
-        let args: serde_json::Value =
-            serde_json::from_slice(target.initial_args.unwrap().unwrap().as_bytes()).unwrap();
+        let args = target.initial_args.unwrap().unwrap();
         assert_eq!(
             args,
             serde_json::json!({"general":{"speed":3,"flag":false,"text":"hello"}})
@@ -731,7 +731,7 @@ absent:
         let mut target = targets(&settings).pop().unwrap();
         assert_eq!(target.name("ru"), "Эхо");
         let session = target
-            .start(None, 8, Arc::new(|| {}), egui::Context::default())
+            .start(None, None, 8, Arc::new(|| {}), egui::Context::default())
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {

@@ -1,7 +1,7 @@
 //! Settings view.
 
 mod debug;
-mod plugins;
+pub(super) mod plugins;
 mod tmux;
 
 use crate::app::{App, SettingsTab};

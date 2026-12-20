@@ -67,7 +67,7 @@ pub(super) fn block(ui: &mut egui::Ui, settings: &mut Settings, targets: &mut [T
     changed
 }
 
-fn edit(
+pub(in crate::ui) fn edit(
     ui: &mut egui::Ui,
     field: &zyterm::Field,
     name: &str,
@@ -102,6 +102,7 @@ fn edit(
                 .to_owned();
             ui.add(
                 egui::TextEdit::singleline(&mut text)
+                    .password(field.sensitive)
                     .min_size(egui::vec2(ui.spacing().text_edit_width, 0.0)),
             )
             .named(name)

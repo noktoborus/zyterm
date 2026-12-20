@@ -60,10 +60,17 @@ impl Session {
         target: &mut crate::plugins::Target,
         id: Option<&str>,
         shown: String,
+        profile: Option<serde_json::Value>,
         ctx: egui::Context,
     ) -> Result<()> {
         let session = target
-            .start(id, self.read_buffer.unwrap_or(0), self.link.notify(), ctx)
+            .start(
+                id,
+                profile,
+                self.read_buffer.unwrap_or(0),
+                self.link.notify(),
+                ctx,
+            )
             .map_err(|source| AppError::Plugin { source })?;
         self.opening_plugin = Some((session, shown));
         Ok(())

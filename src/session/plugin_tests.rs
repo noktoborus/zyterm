@@ -78,7 +78,13 @@ fn echo_from_menu_through_script_and_terminal() {
     drop(session.leave());
     let app = w.harness.state_mut();
     app.session
-        .connect_plugin(&mut app.plugins[0], None, name, egui::Context::default())
+        .connect_plugin(
+            &mut app.plugins[0],
+            None,
+            name,
+            None,
+            egui::Context::default(),
+        )
         .unwrap();
     w.step_until("reopened", |w| {
         w.harness.state().session.state() == super::ConnectionState::Connected
@@ -97,6 +103,9 @@ fn discovery_preserves_selection_and_cancels_on_close() {
     m["types"][0]["capabilities"] = serde_json::json!(["discover"]);
     m["types"][0]["general"] = serde_json::json!([
         {"key":"limit","type":"integer","default":5,"label":{"en":"Limit","ru":"Предел"}}
+    ]);
+    m["types"][0]["profile"] = serde_json::json!([
+        {"key":"baud","type":"integer","default":9600,"label":{"en":"Speed","ru":"Скорость"}}
     ]);
     std::fs::write(&path, m.to_string()).unwrap();
     build_plugin::compile(
@@ -123,6 +132,11 @@ fn discovery_preserves_selection_and_cancels_on_close() {
             .is_some_and(|r| r.id == "b")
     });
     w.harness.key_press(egui::Key::Enter);
+    w.step_until("target form", |w| w.shows(&rust_i18n::t!("ask.connect")));
+    w.harness.run_steps(3);
+    w.harness
+        .get_by_label(&rust_i18n::t!("ask.connect"))
+        .click();
     w.step_until("Alpha connected", |w| {
         w.harness
             .state()
@@ -430,4 +444,106 @@ fn edit_plugin_collections_and_revoke_an_offline_target() {
     assert_eq!(values["args"], serde_json::json!(["two", "one"]));
     assert_eq!(values["ids"], serde_json::json!(["live"]));
     assert_eq!(values["env"], serde_json::json!({"LANG":""}));
+}
+
+#[test]
+fn profiles_keep_answers_separate_and_cancel_preserves_the_line() {
+    use egui_kittest::kittest::NodeT;
+    use rust_i18n::t;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugin.json");
+    let mut m: serde_json::Value =
+        serde_json::from_str(include_str!("../../plugins/echo/plugin.json")).unwrap();
+    m["types"][0]["profile"] = serde_json::json!([
+        {"key":"user","type":"string","label":{"en":"Login","ru":"Login"}},
+        {"key":"pin","type":"string","sensitive":true,"label":{"en":"PIN","ru":"PIN"}}
+    ]);
+    std::fs::write(&path, m.to_string()).unwrap();
+    build_plugin::compile(
+        Path::new("plugins/echo/lib.rs"),
+        &dir.path().join(libloading::library_filename("echo")),
+    );
+    let mut w = window();
+    let app = w.harness.state_mut();
+    app.settings.plugins.insert("echo".into(), path);
+    app.plugins = crate::plugins::targets(&app.settings);
+    let name = app.plugins[0].name(app.settings.locale.code()).to_owned();
+    let settings = app
+        .settings
+        .plugin_settings
+        .entry("echo".into())
+        .or_default();
+    for (profile, user) in [("First", "a"), ("Second", "b")] {
+        settings.profiles.insert(
+            profile.into(),
+            zyterm::Profile {
+                kind: "echo".into(),
+                target: None,
+                name: profile.into(),
+                values: serde_json::from_value(serde_json::json!({"user":user})).unwrap(),
+            },
+        );
+    }
+    let before = settings.clone();
+    app.open_source_menu();
+    w.step_until("echo", |w| w.shows(&name));
+    for (profile, user) in [("First", "a"), ("Second", "b")] {
+        w.harness.get_by_label(&name).click();
+        w.step_until("profiles", |w| w.shows(profile));
+        w.harness.run_steps(3);
+        w.harness.get_by_label(profile).click();
+        w.harness.run_steps(3);
+        let login = w
+            .harness
+            .get_by_role_and_label(egui::accesskit::Role::TextInput, "Login");
+        assert_eq!(login.accesskit_node().value().as_deref(), Some(user));
+        login.click();
+        w.harness.run_steps(2);
+        w.harness.key_press(egui::Key::End);
+        w.harness.run_steps(2);
+        w.harness.event(egui::Event::Text("x".into()));
+        w.harness.run_steps(2);
+        w.harness
+            .get_by_role_and_label(egui::accesskit::Role::PasswordInput, "PIN")
+            .click();
+        w.harness.run_steps(2);
+        w.harness.event(egui::Event::Text("1234".into()));
+        w.harness.run_steps(3);
+        if profile == "First" {
+            w.harness.key_press(egui::Key::Escape);
+            w.step_until("back to menu", |w| {
+                w.harness.state().menu.is_open() && w.shows(&name)
+            });
+            assert!(w.harness.state().session.is_serial());
+            assert_eq!(w.harness.state().settings.plugin_settings["echo"], before);
+        } else {
+            if let Ok(dir) = std::env::var("ZYTERM_SHOT_DIR") {
+                w.harness
+                    .render()
+                    .unwrap()
+                    .save(Path::new(&dir).join("plugin-profile.png"))
+                    .unwrap();
+            }
+            w.harness.get_by_label(&t!("ask.connect")).click();
+            w.step_until("profile opened", |w| {
+                w.harness.state().session.source_shown() == Some(&name)
+            });
+            let saved = w
+                .harness
+                .state()
+                .store
+                .load::<crate::config::Settings>(crate::config::SETTINGS_FILE)
+                .unwrap()
+                .unwrap();
+            let profiles = &saved.plugin_settings["echo"].profiles;
+            assert_eq!(profiles["First"], before.profiles["First"]);
+            assert_eq!(
+                profiles["Second"].values,
+                serde_json::from_value::<serde_json::Map<String, serde_json::Value>>(
+                    serde_json::json!({"user":"bx"})
+                )
+                .unwrap()
+            );
+        }
+    }
 }

@@ -33,7 +33,7 @@ plugins:
 ```
 
 The window reads only listed manifests at startup. Each type with an
-empty capability list and no profile fields has one fixed target.
+empty capability list has one fixed target.
 An unreadable manifest leaves the type ID in the list. Selecting it
 reports the error. Third-party plugins are off by default. Remove the entry
 and restart to disable it. Restart after replacing a library.
@@ -70,7 +70,39 @@ The host validates declared values before loading the library. It sends
 only the type's declared values in `args.general` on discover or on a
 fixed source's open. Empty settings add no argument. A discovered target
 opens on the same worker with its target ID. Sources that require
-preparation or profile fields remain unavailable.
+preparation or live choices remain unavailable.
+
+## Connection profiles
+
+Declare static fields in the type's `profile` array. Selecting a source
+opens the form before the host sends open. The discovery worker stays
+with the selected target. Escape or the close button discards the draft
+and returns to the source menu. The current line stays connected.
+
+```json
+{
+  "profile": [
+    {"key":"login","type":"string","label":{"en":"Login","ru":"Логин"}},
+    {"key":"pin","type":"string","sensitive":true,"label":{"en":"PIN","ru":"ПИН"}}
+  ]
+}
+```
+
+Open receives only declared answers and defaults in `args.profile`.
+A fixed source can also receive `args.general`. A discovered source gets
+`args.target` with its original ID. The host keeps profile IDs and names
+private.
+
+Select a saved profile to recall the last answers for this plugin, type
+and target. Several profiles can refer to one target. Saving is off for
+a new form. When enabled, Connect saves the answers as the request starts,
+even if the connection later fails. Uncheck the box to use temporary
+changes. Renaming a profile keeps its ID.
+
+Use `sensitive: true` only for profile strings without defaults. ZYTerm
+masks these fields and omits them from saved profiles. The plugin still
+receives the submitted value. Other saved fields are plain text in
+settings.yaml.
 
 ## Local console
 
@@ -117,8 +149,7 @@ scans ports and rejects an incomplete request. Window tests use
 
 ## Finding targets
 
-Set the type's capabilities to `["discover"]` and leave the profile list
-empty. Opening the source menu loads enabled discovery libraries. Each
+Set the type's capabilities to `["discover"]`. Opening the source menu loads enabled discovery libraries. Each
 type has its own worker. It receives one discover request at a time.
 Reply with ok and the request ID. For example, return this object.
 
