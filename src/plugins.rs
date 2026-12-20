@@ -1,5 +1,6 @@
 //! Native sources. Each active source owns a worker and two byte buffers.
 
+pub mod prepare;
 use crate::config::Settings;
 use crate::screen::Wire;
 use crate::session::ConnectionState;
@@ -236,7 +237,10 @@ impl Target {
         ctx: egui::Context,
     ) -> io::Result<Arc<Connection>> {
         let w = match (&self.rows, id) {
-            (None, None) => self.spawn(ctx)?,
+            (None, None) => match self.idle.take() {
+                Some(w) => w,
+                None => self.spawn(ctx)?,
+            },
             (Some(rows), Some(id)) if rows.iter().any(|t| t.id == id) => self
                 .idle
                 .take()
@@ -304,6 +308,7 @@ struct Open {
 #[derive(Default)]
 struct Buffers {
     open: OnceLock<Open>,
+    setup: OnceLock<prepare::Setup>,
     exit: Mutex<Option<i32>>,
     /// Open and close use 1 and 2. Each scan reserves the next ID for cancel.
     next: AtomicU64,
@@ -339,6 +344,7 @@ impl Buffers {
         let mut offset = 0;
         let mut opening = None;
         let mut scan = None;
+        let mut prepared = None;
         let mut last = 0;
         let timeout = Duration::from_secs(5);
         loop {
@@ -358,6 +364,16 @@ impl Buffers {
                 }
                 let args = CString::new(format!(r#"{{"request":{last}}}"#)).unwrap();
                 plugin.step(last + 1, Some((c"cancel", Some(&args))), &[], true)?
+            } else if !opened
+                && opening.is_none()
+                && prepared.is_none()
+                && let Some(setup) = self.setup.get()
+            {
+                prepared = self.prepare(&mut plugin, setup, repaint)?;
+                if prepared.is_none() {
+                    break;
+                }
+                continue;
             } else if stop {
                 break;
             } else if opened && let Ok(size) = sizes.try_recv() {
@@ -379,7 +395,12 @@ impl Buffers {
                 && opening.is_none()
             {
                 opening = Some(Instant::now() + timeout);
-                plugin.step(1, Some((c"open", open.args.as_deref())), &[], true)?
+                plugin.step(
+                    1,
+                    Some((c"open", prepared.as_deref().or(open.args.as_deref()))),
+                    &[],
+                    true,
+                )?
             } else if request != 0 && request != last {
                 last = request;
                 scan = Some(Instant::now() + timeout);
@@ -724,7 +745,7 @@ absent:
         assert!(targets(&settings)[0].manifest.is_err());
         let mut m: serde_json::Value =
             serde_json::from_str(include_str!("../plugins/echo/plugin.json")).unwrap();
-        m["types"][0]["capabilities"] = serde_json::json!(["prepare"]);
+        m["types"][0]["capabilities"] = serde_json::json!(["unknown"]);
         fs::write(&path, m.to_string()).unwrap();
         assert!(targets(&settings)[0].manifest.is_err());
         fs::copy("plugins/echo/plugin.json", path).unwrap();

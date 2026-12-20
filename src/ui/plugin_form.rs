@@ -1,6 +1,6 @@
 //! A profile draft belongs to one source selection. Closing drops all edits.
 use crate::app::{App, Ask, AskSource};
-use crate::plugins::Target;
+use crate::plugins::{Target, prepare::Reply};
 use crate::ui::{access::Named, settings::plugins::edit};
 use rust_i18n::t;
 use serde_json::{Map, Value};
@@ -17,12 +17,14 @@ pub struct Draft {
     name: String,
     values: Map<String, Value>,
     remember: bool,
+    preparing: bool,
+    reply: Option<Reply>,
 }
 
-/// Only sources with static profile fields need the dialog.
+/// Keep the current line until the user confirms this target.
 pub(super) fn wanted(source: &Target, target: Option<&str>, title: &str) -> Option<Ask> {
     let (_, fields) = source.manifest.as_ref().ok()?.profile(&source.kind)?;
-    if fields.is_empty() {
+    if fields.is_empty() && !source.manifest.as_ref().ok()?.prepares(&source.kind) {
         return None;
     }
     let draft = Draft {
@@ -34,6 +36,8 @@ pub(super) fn wanted(source: &Target, target: Option<&str>, title: &str) -> Opti
         name: String::new(),
         values: Map::new(),
         remember: false,
+        preparing: false,
+        reply: None,
     };
     Some(Ask {
         source: AskSource::Plugin(Box::new(draft)),
@@ -70,6 +74,18 @@ impl Draft {
         else {
             return false;
         };
+        let owner = id.to_owned();
+        let needs_prepare = source.manifest.as_ref().unwrap().prepares(&self.kind);
+        if self.preparing && self.reply.is_none() {
+            match source.prepared() {
+                Ok(reply) => self.reply = reply,
+                Err(error) => {
+                    app.open_source_menu();
+                    app.report(Err(crate::error::AppError::Plugin { source: error }));
+                    return false;
+                }
+            }
+        }
         let saved = app.settings.plugin_settings.get(id);
         let mut open = true;
         let mut submit = false;
@@ -82,7 +98,13 @@ impl Draft {
             .collapsible(false)
             .open(&mut open)
             .show(ctx, |ui| {
-                if let Some(saved) = saved {
+                if self.preparing && self.reply.is_none() {
+                    ui.label(t!("plugin.preparing"));
+                    return;
+                }
+                if !self.preparing
+                    && let Some(saved) = saved
+                {
                     ui.horizontal_wrapped(|ui| {
                         if self.selected.is_some() && ui.button(t!("plugin.new")).clicked() {
                             self.select(None, fields);
@@ -98,28 +120,64 @@ impl Draft {
                         }
                     });
                 }
-                egui::ScrollArea::vertical()
-                    .max_height(ui.ctx().content_rect().height() * 0.55)
-                    .show(ui, |ui| {
-                        egui::Grid::new((self.request, &self.selected)).show(ui, |ui| {
-                            for f in fields {
-                                let name = f.label(app.settings.locale.code());
-                                ui.label(name);
-                                let current = self.values.get(&f.key).or(f.default.as_ref());
-                                if let Some(v) = edit(ui, f, name, current, &source.choices) {
-                                    self.values.insert(f.key.clone(), v);
+                if matches!(self.reply, Some(Reply::Ready)) {
+                    ui.label(t!("plugin.ready"));
+                } else {
+                    egui::ScrollArea::vertical()
+                        .max_height(ui.ctx().content_rect().height() * 0.55)
+                        .show(ui, |ui| {
+                            egui::Grid::new((self.request, &self.selected)).show(ui, |ui| {
+                                for f in fields {
+                                    let question = match &self.reply {
+                                        Some(Reply::Form(questions)) => {
+                                            match questions.iter().find(|q| q.key == f.key) {
+                                                Some(q) => Some(q),
+                                                None => continue,
+                                            }
+                                        }
+                                        _ if f.kind == "choice" => continue,
+                                        _ => None,
+                                    };
+                                    let name = f.label(app.settings.locale.code());
+                                    ui.label(name);
+                                    let current = self.values.get(&f.key).or(f.default.as_ref());
+                                    if let Some(q) = question
+                                        && f.kind == "choice"
+                                    {
+                                        ui.vertical(|ui| {
+                                            ui.set_min_width(ui.spacing().text_edit_width);
+                                            for choice in &q.choices {
+                                                let selected =
+                                                    self.values.get(&f.key).and_then(Value::as_str)
+                                                        == Some(&choice.id);
+                                                if ui.radio(selected, &choice.label).clicked() {
+                                                    self.values.insert(
+                                                        f.key.clone(),
+                                                        choice.id.clone().into(),
+                                                    );
+                                                }
+                                            }
+                                        });
+                                    } else if let Some(v) =
+                                        edit(ui, f, name, current, &source.choices)
+                                    {
+                                        self.values.insert(f.key.clone(), v);
+                                    }
+                                    let value = self.values.get(&f.key).or(f.default.as_ref());
+                                    if let Some(q) = question {
+                                        ready &= value.is_some_and(|v| q.accepts(f, v));
+                                    } else if value.is_some_and(|v| !f.accepts(v)) {
+                                        ui.colored_label(
+                                            ui.visuals().error_fg_color,
+                                            t!("settings.plugin_invalid"),
+                                        );
+                                        ready = false;
+                                    }
+                                    ui.end_row();
                                 }
-                                if self.values.get(&f.key).is_some_and(|v| !f.accepts(v)) {
-                                    ui.colored_label(
-                                        ui.visuals().error_fg_color,
-                                        t!("settings.plugin_invalid"),
-                                    );
-                                    ready = false;
-                                }
-                                ui.end_row();
-                            }
+                            });
                         });
-                    });
+                }
                 ui.separator();
                 ui.checkbox(&mut self.remember, t!("plugin.remember"));
                 if self.remember {
@@ -140,9 +198,12 @@ impl Draft {
                         ready = false;
                     }
                 }
-                submit = ui
-                    .add_enabled(ready, egui::Button::new(t!("ask.connect")))
-                    .clicked();
+                let action = match self.reply {
+                    Some(Reply::Form(_)) => t!("plugin.answer"),
+                    None if needs_prepare => t!("plugin.prepare"),
+                    _ => t!("ask.connect"),
+                };
+                submit = ui.add_enabled(ready, egui::Button::new(action)).clicked();
             });
         if !open || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
             app.open_source_menu();
@@ -152,20 +213,42 @@ impl Draft {
             return true;
         }
         let mut args = Map::new();
+        if let Some(Reply::Form(questions)) = &self.reply {
+            for q in questions {
+                let field = fields.iter().find(|f| f.key == q.key).unwrap();
+                if let Some(v) = self.values.get(&q.key).or(field.default.as_ref()) {
+                    args.insert(q.key.clone(), v.clone());
+                }
+            }
+            source.answer(Value::Object(args));
+            self.reply = None;
+            return true;
+        }
         for f in fields {
-            if let Some(v) = self.values.get(&f.key).or(f.default.as_ref()) {
+            if !self.preparing
+                && let Some(v) = self.values.get(&f.key).or(f.default.as_ref())
+                && (f.kind != "choice" || v.is_string())
+            {
                 args.insert(f.key.clone(), v.clone());
             }
-            if f.sensitive {
-                self.values.remove(&f.key);
-            }
         }
-        let owner = id.to_owned();
+        if needs_prepare && !self.preparing {
+            if let Err(error) = source.prepare(self.target.as_deref(), Value::Object(args), ctx) {
+                app.open_source_menu();
+                app.report(Err(crate::error::AppError::Plugin { source: error }));
+                return false;
+            }
+            self.preparing = true;
+            return true;
+        }
+        for f in fields.iter().filter(|f| f.sensitive) {
+            self.values.remove(&f.key);
+        }
         let outcome = app.session.connect_plugin(
             source,
             self.target.as_deref(),
             self.title.clone(),
-            Some(Value::Object(args)),
+            (!needs_prepare).then_some(Value::Object(args)),
             ctx.clone(),
         );
         if outcome.is_ok() && self.remember {

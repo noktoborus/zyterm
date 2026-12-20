@@ -217,9 +217,11 @@ impl Manifest {
             .iter()
             .find(|t| t.id == kind)
             .ok_or_else(|| invalid("unknown source type"))?;
-        if t.capabilities.iter().any(|c| c != "discover")
+        if t.capabilities
+            .iter()
+            .any(|c| c != "discover" && c != "prepare")
             || t.general.iter().any(|f| f.kind == "choice")
-            || t.profile.iter().any(|f| f.kind == "choice")
+            || (!self.prepares(kind) && t.profile.iter().any(|f| f.kind == "choice"))
         {
             return Err(invalid("source requires unsupported setup"));
         }
@@ -229,8 +231,15 @@ impl Manifest {
             } else {
                 &t.name.en
             },
-            !t.capabilities.is_empty(),
+            t.capabilities.iter().any(|c| c == "discover"),
         ))
+    }
+
+    /// Whether a source needs a live preparation before open.
+    pub fn prepares(&self, kind: &str) -> bool {
+        self.types
+            .iter()
+            .any(|t| t.id == kind && t.capabilities.iter().any(|c| c == "prepare"))
     }
 
     /// Return the settings owner and controls without loading a library.

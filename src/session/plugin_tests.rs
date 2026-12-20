@@ -547,3 +547,77 @@ fn profiles_keep_answers_separate_and_cancel_preserves_the_line() {
         }
     }
 }
+
+#[test]
+fn live_plugin_choices_cancel_and_reuse_the_prepared_worker() {
+    use rust_i18n::t;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugin.json");
+    std::fs::copy("tests/data/prepare.json", &path).unwrap();
+    build_plugin::compile(
+        Path::new("tests/data/prepare.rs"),
+        &dir.path().join(libloading::library_filename("echo")),
+    );
+    let mut w = window();
+    let app = w.harness.state_mut();
+    app.settings.plugins.insert("echo".into(), path);
+    app.settings
+        .plugin_settings
+        .entry("echo".into())
+        .or_default()
+        .general
+        .insert("slow".into(), true.into());
+    app.plugins = crate::plugins::targets(&app.settings);
+    let name = app.plugins[0].name(app.settings.locale.code()).to_owned();
+    app.open_source_menu();
+    for slow in [true, false] {
+        w.step_until("source menu", |w| w.shows(&name));
+        w.harness.run_steps(3);
+        w.harness.get_by_label(&name).click();
+        w.step_until("prepare button", |w| w.shows(&t!("plugin.prepare")));
+        w.harness.run_steps(3);
+        w.harness.get_by_label(&t!("plugin.prepare")).click();
+        if slow {
+            w.step_until("waiting for preparation", |w| {
+                w.shows(&t!("plugin.preparing"))
+            });
+            w.harness.key_press(egui::Key::Escape);
+            w.step_until("source menu after cancel", |w| {
+                w.harness.state().menu.is_open()
+            });
+            let app = w.harness.state_mut();
+            assert!(app.session.is_serial());
+            app.settings
+                .plugin_settings
+                .get_mut("echo")
+                .unwrap()
+                .general
+                .clear();
+            app.plugins[0].configure(&app.settings);
+        }
+    }
+    w.step_until("live choices", |w| w.shows("Alpha") && w.shows("Beta"));
+    w.harness.run_steps(3);
+    w.harness.get_by_label("Beta").click();
+    w.harness.run_steps(3);
+    if let Ok(dir) = std::env::var("ZYTERM_SHOT_DIR") {
+        w.harness
+            .render()
+            .unwrap()
+            .save(Path::new(&dir).join("plugin-live.png"))
+            .unwrap();
+    }
+    w.harness.get_by_label(&t!("plugin.answer")).click();
+    w.step_until("ready for confirmation", |w| w.shows(&t!("plugin.ready")));
+    assert!(w.harness.state().session.is_serial());
+    w.harness.run_steps(3);
+    w.harness.get_by_label(&t!("ask.connect")).click();
+    w.step_until("prepared worker opened", |w| {
+        w.harness.state().session.source_shown() == Some(&name)
+    });
+    assert!(
+        w.harness.state().settings.plugin_settings["echo"]
+            .profiles
+            .is_empty()
+    );
+}

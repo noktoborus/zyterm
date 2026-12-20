@@ -2155,3 +2155,15 @@ plugin.name:
 plugin.duplicate:
   en: This name is already in use for this target
   ru: Для этого устройства уже есть профиль с таким именем
+plugin.prepare:
+  en: Prepare
+  ru: Подготовить
+plugin.preparing:
+  en: Preparing connection…
+  ru: Подготовка подключения…
+plugin.answer:
+  en: Continue
+  ru: Продолжить
+plugin.ready:
+  en: Ready to connect
+  ru: Можно подключаться

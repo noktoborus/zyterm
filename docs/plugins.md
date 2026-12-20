@@ -32,8 +32,7 @@ plugins:
   echo: /absolute/path/to/plugin.json
 ```
 
-The window reads only listed manifests at startup. Each type with an
-empty capability list has one fixed target.
+The window reads only listed manifests at startup. A type without `discover` has one fixed target.
 An unreadable manifest leaves the type ID in the list. Selecting it
 reports the error. Third-party plugins are off by default. Remove the entry
 and restart to disable it. Restart after replacing a library.
@@ -69,8 +68,7 @@ session keeps its settings. Unknown keys stay in the file.
 The host validates declared values before loading the library. It sends
 only the type's declared values in `args.general` on discover or on a
 fixed source's open. Empty settings add no argument. A discovered target
-opens on the same worker with its target ID. Sources that require
-preparation or live choices remain unavailable.
+uses the same worker for discovery, preparation and open.
 
 ## Connection profiles
 
@@ -88,7 +86,7 @@ and returns to the source menu. The current line stays connected.
 }
 ```
 
-Open receives only declared answers and defaults in `args.profile`.
+Without preparation, open receives declared answers and defaults in `args.profile`.
 A fixed source can also receive `args.general`. A discovered source gets
 `args.target` with its original ID. The host keeps profile IDs and names
 private.
@@ -103,6 +101,43 @@ Use `sensitive: true` only for profile strings without defaults. ZYTerm
 masks these fields and omits them from saved profiles. The plugin still
 receives the submitted value. Other saved fields are plain text in
 settings.yaml.
+
+## Preparation and live choices
+
+Add `prepare` to the type's capabilities. Use it alone for a fixed source
+or with `discover` for a list. A profile choice uses `"type":"choice"`
+and `"choices_from":"prepare"`. See `tests/data/prepare.json`.
+
+1. The host sends prepare with profile values and the selected target ID.
+   Fixed sources receive general values here. Keep the instance alive.
+2. Emit form on the prepare ID to ask for declared fields. Include the
+   original target ID for a discovered target. Each choice needs a unique
+   nonempty ID and a display label. A saved ID is valid only if still listed.
+3. Answer has its own command ID. Its args refer to the prepare ID and
+   contain only the fields requested. Acknowledge answer on its own ID.
+   On the prepare ID, ask another question or finish with ok or error.
+4. Return a nonempty string handle in prepared. After the user confirms,
+   the same instance receives open with that handle. Keep it private to the
+   instance. The host never saves it.
+5. On cancellation, release the pending request or unused handle. The
+   host ignores late results. The old terminal stays connected until
+   the new source accepts open.
+
+Example for prepare request 3 on a fixed source.
+
+```json
+{
+  "form": {"fields":[{"key":"service","choices":[{"id":"b","label":"Beta"}]}]},
+  "answer": {"request":3,"values":{"service":"b"}},
+  "ok": {"prepared":"p-7"},
+  "open": {"prepared":"p-7"},
+  "cancel": {"request":3}
+}
+```
+
+The worker waits for a wake while preparation is pending. The timeout
+applies to plugin work only. It stops while a user considers a form or
+confirms the connection.
 
 ## Local console
 
