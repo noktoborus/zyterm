@@ -20,9 +20,9 @@ behavior. They cannot isolate a plugin from the host.
 
 ## Where to resume
 
-The [runner, fixed sources and discovery](closed/plugin-runner.md) work on Linux.
-Next add general settings, request forms and saved profiles.
-No production source has moved.
+The [runner, discovery and console plugin](closed/plugin-runner.md) work on Linux.
+Next move Docker and Podman. Keep their command forms and engine settings.
+Check the packaged console on Windows and test reconnect on both platforms.
 Use the [early timing study](plugins/echo.md) as a baseline only.
 See [Bluetooth](bluetooth.md) and [profiles](profiles.md).
 
@@ -31,10 +31,8 @@ See [Bluetooth](bluetooth.md) and [profiles](profiles.md).
 Keep each source plugin in its own subproject under `plugins/<name>/`.
 Keep its library, source-specific code and tests there. Use Rust for test sources too.
 
-Use `plugins/serial`, `plugins/console`, `plugins/containers`
-and `plugins/bluetooth`. Add the Rust packages to the Cargo workspace.
-Update the project layout rules, build, install and release checks when
-the first source moves.
+Use `plugins/serial`, `plugins/containers` and `plugins/bluetooth`.
+Follow the console layout for the Rust library and the release checks.
 
 ## Sources and capabilities
 
@@ -155,11 +153,10 @@ failed transfer separately from a clean end.
 2. Extend the [test runner](#standalone-plugin-tests). Test full
    buffers, cancellation and reopen. Check both orders of final data and
    status. Use one host `Wire` for plugin sessions.
-3. Move Docker and Podman first. Run the [container checks](container-exec.md).
+3. Move Docker and Podman. Run the [container checks](container-exec.md).
    Test a lost start reply, a second menu open and two independent windows.
-4. Move local consoles and serial ports. Check resize, child cleanup,
-   modem signals, discard, reconnect, script handover and saved profiles.
-   Keep the PTY library usable by `tmux-cc`. Test installed builds on
+4. Move serial ports. Check modem signals, discard, reconnect,
+   script handover and saved profiles. Test installed builds on
    Linux and Windows. Implement Bluetooth LE before Classic.
 5. Remove driver types from settings and UI before dropping host dependencies.
 

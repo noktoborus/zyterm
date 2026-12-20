@@ -24,3 +24,13 @@ zyt_source_v1. Running it on Windows remains open.
   ID when targets change order. Closing the menu cancels pending scans.
   The Linux test checks a late reply during a new scan with a live session.
   An X11 run checked selection and terminal input with the Rust test source.
+
+## Local console
+
+- 0f6a2e2 wakes the caller on PTY write space and joins PTY workers on request.
+- 3fa983d moves local profiles to the Rust console plugin. Cargo links the
+  same source by default. Packaged builds load a separate library.
+  Linux tests cover a failed spawn, resize during HOLD, partial reads,
+  final output, exit code and child cleanup. The separate library passed
+  the runner scenario and a window check with Bash, resize and exit.
+  The Windows release job has a smoke test. Its result is still open.
