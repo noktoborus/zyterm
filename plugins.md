@@ -20,9 +20,10 @@ behavior. They cannot isolate a plugin from the host.
 
 ## Where to resume
 
-The [runner, discovery and console plugin](closed/plugin-runner.md) work on Linux.
-Next move Docker and Podman. Keep their command forms and engine settings.
-Check the packaged console on Windows and test reconnect on both platforms.
+All existing sources use [Rust plugins](closed/plugin-runner.md).
+Next render general settings and forms. Save profiles and history.
+Check real engines, serial hardware and installed builds on both platforms.
+Use egui_kittest for terminal UI tests.
 Use the [early timing study](plugins/echo.md) as a baseline only.
 See [Bluetooth](bluetooth.md) and [profiles](profiles.md).
 
@@ -36,8 +37,7 @@ Follow the console layout for the Rust library and the release checks.
 
 ## Sources and capabilities
 
-Each source reports the operations it supports. Preserve these behaviors
-when moving the current sources out of the application.
+Keep the following operations available for each source.
 
 | Source | Operations |
 | --- | --- |
@@ -153,9 +153,9 @@ failed transfer separately from a clean end.
 2. Extend the [test runner](#standalone-plugin-tests). Test full
    buffers, cancellation and reopen. Check both orders of final data and
    status. Use one host `Wire` for plugin sessions.
-3. Move Docker and Podman. Run the [container checks](container-exec.md).
-   Test a lost start reply, a second menu open and two independent windows.
-4. Move serial ports. Check modem signals, discard, reconnect,
+3. Run the [container checks](container-exec.md).
+   Check a second menu open and two independent windows on real engines.
+4. Check physical modem signals, discard, reconnect,
    script handover and saved profiles. Test installed builds on
    Linux and Windows. Implement Bluetooth LE before Classic.
 5. Remove driver types from settings and UI before dropping host dependencies.

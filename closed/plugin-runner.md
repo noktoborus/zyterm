@@ -28,9 +28,20 @@ zyt_source_v1. Running it on Windows remains open.
 ## Local console
 
 - 0f6a2e2 wakes the caller on PTY write space and joins PTY workers on request.
-- 3fa983d moves local profiles to the Rust console plugin. Cargo links the
-  same source by default. Packaged builds load a separate library.
+- 3fa983d moves local profiles to the Rust console plugin. The first build linked the
+  same source by default. Packaged builds loaded a separate library.
   Linux tests cover a failed spawn, resize during HOLD, partial reads,
   final output, exit code and child cleanup. The separate library passed
   the runner scenario and a window check with Bash, resize and exit.
   The Windows release job has a smoke test. Its result is still open.
+
+## All sources
+
+- e1f413f drops late commands after shell history is disabled.
+- a59eb89 carries serial control replies and native errors.
+- 3973c95 removes the linked console and direct drivers. Three Rust
+  libraries serve console, serial, Docker and Podman. All three passed
+  standalone scenarios on Linux. The window tests use egui_kittest with
+  a shell, a Linux PTY and local socket replies from test engines.
+  They check keyboard input, late discovery, resize during HOLD and
+  a lost start reply. Real devices and engines remain open.
