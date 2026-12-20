@@ -1434,6 +1434,9 @@ pub struct Settings {
     /// Trusted fixed source types and the absolute paths of their manifests.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub plugins: std::collections::BTreeMap<String, std::path::PathBuf>,
+    /// General values by plugin ID, with overrides for each type.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub plugin_settings: std::collections::BTreeMap<String, zyterm::PluginSettings>,
     /// Terminal palettes, one per color mode.
     #[serde(default)]
     pub themes: ThemePair,
@@ -1576,6 +1579,7 @@ impl Default for Settings {
             theme: ThemeMode::System,
             graphics: crate::render::default_graphics(),
             plugins: Default::default(),
+            plugin_settings: Default::default(),
             themes: ThemePair::default(),
             file_menu: FileMenu::default(),
             directory_menu: DirectoryMenu::default(),

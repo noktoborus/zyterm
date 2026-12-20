@@ -58,8 +58,9 @@ fn entries(value: serde_json::Value) -> Option<Vec<Entry>> {
 pub struct Target {
     /// Source type in the manifest.
     pub kind: String,
-    manifest: io::Result<Arc<Manifest>>,
-    scan_args: Option<CString>,
+    /// Static settings are available before the library loads.
+    pub manifest: io::Result<Arc<Manifest>>,
+    initial_args: io::Result<Option<CString>>,
     busy: Arc<AtomicBool>,
     idle: Option<Arc<Connection>>,
     active: Weak<Connection>,
@@ -87,7 +88,9 @@ pub fn targets(settings: &Settings) -> Vec<Target> {
             } else {
                 Err(Error::other("plugin manifest path must be absolute"))
             };
-            Target::new(kind.clone(), manifest, rows, None)
+            let mut target = Target::new(kind.clone(), manifest, rows, None);
+            target.configure(settings);
+            target
         })
         .collect()
 }
@@ -97,18 +100,30 @@ impl Target {
         kind: String,
         manifest: io::Result<Arc<Manifest>>,
         rows: Option<Vec<Entry>>,
-        scan_args: Option<CString>,
+        initial_args: Option<CString>,
     ) -> Self {
         Self {
             kind,
             manifest,
             rows,
-            scan_args,
+            initial_args: Ok(initial_args),
             idle: None,
             active: Weak::new(),
             pending: None,
             failed: false,
             busy: Arc::default(),
+        }
+    }
+
+    /// Apply settings to the next worker. A live session keeps its original values.
+    pub fn configure(&mut self, settings: &Settings) {
+        if let Ok(m) = &self.manifest {
+            self.initial_args = m
+                .general(&self.kind, &settings.plugin_settings)
+                .and_then(|args| {
+                    args.map(|v| CString::new(v.to_string()).map_err(Error::other))
+                        .transpose()
+                });
         }
     }
 
@@ -235,13 +250,17 @@ impl Target {
         }
         let active = Active(busy);
         let repaint = ctx.clone();
-        let scan_args = self.scan_args.clone();
+        let initial_args = self
+            .initial_args
+            .as_ref()
+            .map_err(|e| Error::new(e.kind(), e.to_string()))?
+            .clone();
         Connection::spawn(
             format!("plugin-{kind}"),
             move |io, sizes| {
                 let _active = active;
                 let plugin = unsafe { Instance::load(&manifest, &kind, io.rx.clone())? };
-                io.run(plugin, &|| ctx.request_repaint(), scan_args, sizes)
+                io.run(plugin, &|| ctx.request_repaint(), initial_args, sizes)
             },
             move || repaint.request_repaint(),
         )
@@ -289,7 +308,7 @@ impl Buffers {
         &self,
         mut plugin: Instance,
         repaint: &dyn Fn(),
-        scan_args: Option<CString>,
+        initial_args: Option<CString>,
         sizes: mpsc::Receiver<Resize>,
     ) -> io::Result<()> {
         self.wake.set(plugin.waker()).unwrap();
@@ -338,11 +357,21 @@ impl Buffers {
                 && opening.is_none()
             {
                 opening = Some(Instant::now() + timeout);
-                plugin.step(1, Some((c"open", open.args.as_deref())), &[], true)?
+                plugin.step(
+                    1,
+                    Some((c"open", open.args.as_deref().or(initial_args.as_deref()))),
+                    &[],
+                    true,
+                )?
             } else if request != 0 && request != last {
                 last = request;
                 scan = Some(Instant::now() + timeout);
-                plugin.step(last, Some((c"discover", scan_args.as_deref())), &[], true)?
+                plugin.step(
+                    last,
+                    Some((c"discover", initial_args.as_deref())),
+                    &[],
+                    true,
+                )?
             } else if !opened && opening.is_none() && scan.is_none() {
                 plugin.wait(None);
                 continue;
@@ -622,6 +651,48 @@ mod tests {
         ] {
             assert!(entries(serde_json::json!({"targets":rows})).is_none());
         }
+    }
+
+    #[test]
+    fn only_declared_settings_reach_the_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("plugin.json");
+        let mut m: serde_json::Value =
+            serde_json::from_str(include_str!("../plugins/echo/plugin.json")).unwrap();
+        m["types"][0]["general"] = serde_json::json!([
+            {"key":"speed","type":"integer","min":1,"max":10,"default":1,"label":{"en":"Speed","ru":"Скорость"}},
+            {"key":"flag","type":"bool","default":false,"label":{"en":"Flag","ru":"Флаг"}},
+            {"key":"text","type":"string","label":{"en":"Text","ru":"Текст"}}
+        ]);
+        fs::write(&path, m.to_string()).unwrap();
+        let mut settings = Settings::default();
+        settings.plugins.insert("echo".into(), path);
+        settings.plugin_settings = serde_yaml_ng::from_str(
+            "echo:
+  general: {speed: 2, text: hello, unknown: secret}
+  types: {echo: {speed: 3}, other: {flag: true}}
+absent:
+  general: {x: 4}",
+        )
+        .unwrap();
+        let yaml = serde_yaml_ng::to_string(&settings).unwrap();
+        let mut restored: Settings = serde_yaml_ng::from_str(&yaml).unwrap();
+        assert_eq!(restored.plugin_settings, settings.plugin_settings);
+        let target = targets(&restored).pop().unwrap();
+        let args: serde_json::Value =
+            serde_json::from_slice(target.initial_args.unwrap().unwrap().as_bytes()).unwrap();
+        assert_eq!(
+            args,
+            serde_json::json!({"general":{"speed":3,"flag":false,"text":"hello"}})
+        );
+        restored
+            .plugin_settings
+            .get_mut("echo")
+            .unwrap()
+            .types
+            .get_mut("echo")
+            .unwrap()["speed"] = 11.into();
+        assert!(targets(&restored)[0].initial_args.is_err());
     }
 
     #[test]

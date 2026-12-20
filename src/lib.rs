@@ -2,7 +2,7 @@
 #![deny(missing_docs)]
 
 mod manifest;
-pub use manifest::Manifest;
+pub use manifest::{Field, Manifest, PluginSettings};
 mod native;
 pub use native::{Instance, Progress};
 

@@ -33,7 +33,7 @@ plugins:
 ```
 
 The window reads only listed manifests at startup. Each type with an
-empty capability list and no settings fields has one fixed target.
+empty capability list and no profile fields has one fixed target.
 An unreadable manifest leaves the type ID in the list. Selecting it
 reports the error. Third-party plugins are off by default. Remove the entry
 and restart to disable it. Restart after replacing a library.
@@ -43,6 +43,32 @@ and sends open. The old session stays active until the response is ok.
 A second open of a busy type fails. The window uses the untrusted OSC
 settings for plugin output. The host keeps the module loaded across
 connections. Each connection gets fresh plugin state and buffers.
+
+## General settings
+
+Use the plugin ID as the first key in `plugin_settings` in settings.yaml.
+A type override takes precedence over a shared value. The manifest
+default applies when both are absent. For example, a plugin named
+`radios` can set a different scan limit for its `nearby` type.
+
+```yaml
+plugin_settings:
+  radios:
+    general: {limit: 5}
+    types:
+      nearby: {limit: 2}
+```
+
+The General tab edits type overrides for booleans, integers and strings.
+Reset removes the override. Lists, target sets and maps use the file.
+Restart after a file edit. Window edits apply to new workers. An active
+session keeps its settings. Unknown keys stay in the file.
+
+The host validates declared values before loading the library. It sends
+only the type's declared values in `args.general` on discover or on a
+fixed source's open. Empty settings add no argument. A discovered target
+opens on the same worker with its target ID. Sources that require
+preparation or profile fields remain unavailable.
 
 ## Local console
 
@@ -89,7 +115,7 @@ scans ports and rejects an incomplete request. Window tests use
 
 ## Finding targets
 
-Set the type's capabilities to `["discover"]` and leave both field lists
+Set the type's capabilities to `["discover"]` and leave the profile list
 empty. Opening the source menu loads enabled discovery libraries. Each
 type has its own worker. It receives one discover request at a time.
 Reply with ok and the request ID. For example, return this object.

@@ -95,6 +95,9 @@ fn discovery_preserves_selection_and_cancels_on_close() {
     let mut m: serde_json::Value =
         serde_json::from_str(include_str!("../../plugins/echo/plugin.json")).unwrap();
     m["types"][0]["capabilities"] = serde_json::json!(["discover"]);
+    m["types"][0]["general"] = serde_json::json!([
+        {"key":"limit","type":"integer","default":5,"label":{"en":"Limit","ru":"Предел"}}
+    ]);
     std::fs::write(&path, m.to_string()).unwrap();
     build_plugin::compile(
         Path::new("tests/data/worker.rs"),
@@ -324,4 +327,55 @@ fn console_library_accepts_keyboard_input_in_the_window() {
             .all(|(i, c)| page.cell(i, 0).is_some_and(|cell| cell.ch == c))
     });
     w.harness.state_mut().session.disconnect();
+}
+
+#[test]
+fn edit_and_reset_plugin_settings_without_loading_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugin.json");
+    let mut m: serde_json::Value =
+        serde_json::from_str(include_str!("../../plugins/echo/plugin.json")).unwrap();
+    m["types"][0]["general"] = serde_json::json!([
+        {"key":"flag","type":"bool","default":false,"label":{"en":"Echo input","ru":"Echo input"}},
+        {"key":"speed","type":"integer","min":1,"max":10,"default":4,"label":{"en":"Echo speed","ru":"Echo speed"}},
+        {"key":"text","type":"string","label":{"en":"Echo text","ru":"Echo text"}}
+    ]);
+    std::fs::write(&path, m.to_string()).unwrap();
+    let mut w = window();
+    let app = w.harness.state_mut();
+    app.settings.plugins.insert("echo".into(), path);
+    app.plugins = crate::plugins::targets(&app.settings);
+    app.show_view(crate::app::MainView::Settings);
+    w.harness.run_steps(3);
+    w.harness
+        .get_by_role_and_label(egui::accesskit::Role::CheckBox, "Echo input")
+        .click();
+    w.harness.run_steps(3);
+    assert_eq!(
+        w.harness.state().settings.plugin_settings["echo"].types["echo"]["flag"],
+        true
+    );
+    if let Ok(dir) = std::env::var("ZYTERM_SHOT_DIR") {
+        w.harness
+            .render()
+            .unwrap()
+            .save(Path::new(&dir).join("plugin-settings.png"))
+            .unwrap();
+    }
+    w.harness
+        .get_by_label(&rust_i18n::t!("settings.plugin_inherit"))
+        .click();
+    w.harness.run_steps(3);
+    assert!(!w.harness.state().settings.plugin_settings["echo"].types["echo"].contains_key("flag"));
+
+    w.harness
+        .get_by_role_and_label(egui::accesskit::Role::TextInput, "Echo text")
+        .click();
+    w.harness.run_steps(2);
+    w.harness.event(egui::Event::Text("sample".into()));
+    w.harness.run_steps(3);
+    assert_eq!(
+        w.harness.state().settings.plugin_settings["echo"].types["echo"]["text"],
+        "sample"
+    );
 }

@@ -2124,3 +2124,10 @@ plugin.group:
 error.plugin:
   en: Source plugin failed
   ru: Ошибка плагина источника
+
+settings.plugin_invalid:
+  en: "Invalid saved value"
+  ru: "Недопустимое сохранённое значение"
+settings.plugin_inherit:
+  en: "Use default"
+  ru: "Сбросить"

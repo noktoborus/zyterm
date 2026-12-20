@@ -36,6 +36,11 @@ pub unsafe extern "C" fn zyt_source_v1(s: *mut abi::Step) {
     let reply = |id, name: &CStr| unsafe { (s.event)(s.host, id, name.as_ptr(), c"{}".as_ptr()) };
     match op {
         Some(b"discover") => {
+            if s.args.is_null()
+                || unsafe { CStr::from_ptr(s.args) } != c"{\"general\":{\"limit\":5}}"
+            {
+                return reply(s.id, c"error");
+            }
             state.scans += 1;
             if state.selected {
                 if state.pending.is_some() {

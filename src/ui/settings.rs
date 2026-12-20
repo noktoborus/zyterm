@@ -1,6 +1,7 @@
 //! Settings view.
 
 mod debug;
+mod plugins;
 mod tmux;
 
 use crate::app::{App, SettingsTab};
@@ -123,6 +124,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
                 return;
             }
 
+            changed |= plugins::block(ui, &mut settings, &mut app.plugins);
             changed |= appearance(ui, &mut settings, app);
             ui.add_space(24.0);
             keyboard(ui, app);

@@ -1,6 +1,8 @@
 //! Static source descriptions. Reading a manifest never loads native code.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use std::{
     collections::HashSet,
     io::{self, ErrorKind},
@@ -26,18 +28,31 @@ struct Source {
     profile: Vec<Field>,
 }
 
+/// One validated control description from a source manifest.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Field {
-    key: String,
+pub struct Field {
+    /// Stable key within this group.
+    pub key: String,
     label: Label,
+    /// Value type in the manifest.
     #[serde(rename = "type")]
-    kind: String,
+    pub kind: String,
     #[serde(default)]
     default: Option<serde_json::Value>,
     choices_from: Option<String>,
     min: Option<i64>,
     max: Option<i64>,
+}
+
+/// Saved plugin settings. Retain fields for unavailable types and libraries.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PluginSettings {
+    /// Values shared across source types in this library.
+    pub general: Map<String, Value>,
+    /// Overrides keyed by source type ID.
+    pub types: BTreeMap<String, Map<String, Value>>,
 }
 
 /// Validated description of a library and the source types it provides.
@@ -69,6 +84,32 @@ impl Label {
 }
 
 impl Field {
+    /// Localized control name.
+    pub fn label(&self, locale: &str) -> &str {
+        if locale == "ru" {
+            &self.label.ru
+        } else {
+            &self.label.en
+        }
+    }
+
+    /// Inclusive limits for an integer control.
+    pub fn range(&self) -> std::ops::RangeInclusive<i64> {
+        self.min.unwrap_or(i64::MIN)..=self.max.unwrap_or(i64::MAX)
+    }
+
+    /// The type override takes precedence over the shared value and default.
+    pub fn value<'a>(&'a self, saved: Option<&'a PluginSettings>, kind: &str) -> Option<&'a Value> {
+        saved
+            .and_then(|p| {
+                p.types
+                    .get(kind)
+                    .and_then(|m| m.get(&self.key))
+                    .or_else(|| p.general.get(&self.key))
+            })
+            .or(self.default.as_ref())
+    }
+
     fn valid(&self) -> bool {
         if !identifier(&self.key) || !self.label.valid() {
             return false;
@@ -85,23 +126,21 @@ impl Field {
         if self.choices_from.is_some() {
             return false;
         }
-        let value = self.default.as_ref();
+        self.default.as_ref().is_none_or(|v| self.accepts(v))
+    }
+
+    /// Check a saved or edited value against the declared type and limits.
+    pub fn accepts(&self, v: &Value) -> bool {
         match self.kind.as_str() {
-            "bool" => value.is_none_or(|v| v.is_boolean()),
-            "string" => value.is_none_or(|v| v.is_string()),
-            "integer" => value.is_none_or(|v| {
-                v.as_i64().is_some_and(|n| {
-                    self.min.is_none_or(|lo| n >= lo) && self.max.is_none_or(|hi| n <= hi)
-                })
-            }),
-            "strings" | "target_set" => value.is_none_or(|v| {
-                v.as_array()
-                    .is_some_and(|a| a.iter().all(|s| s.is_string()))
-            }),
-            "map" => value.is_none_or(|v| {
-                v.as_object()
-                    .is_some_and(|m| m.values().all(|s| s.is_string()))
-            }),
+            "bool" => v.is_boolean(),
+            "string" => v.is_string(),
+            "integer" => v.as_i64().is_some_and(|n| self.range().contains(&n)),
+            "strings" | "target_set" => v
+                .as_array()
+                .is_some_and(|a| a.iter().all(|s| s.is_string())),
+            "map" => v
+                .as_object()
+                .is_some_and(|m| m.values().all(|s| s.is_string())),
             _ => false,
         }
     }
@@ -155,7 +194,7 @@ impl Manifest {
             .find(|t| t.id == kind)
             .ok_or_else(|| invalid("unknown source type"))?;
         if t.capabilities.iter().any(|c| c != "discover")
-            || !t.general.is_empty()
+            || t.general.iter().any(|f| f.kind == "choice")
             || !t.profile.is_empty()
         {
             return Err(invalid("source requires unsupported setup"));
@@ -168,6 +207,39 @@ impl Manifest {
             },
             !t.capabilities.is_empty(),
         ))
+    }
+
+    /// Return the settings owner and controls without loading a library.
+    pub fn fields(&self, kind: &str) -> Option<(&str, &[Field])> {
+        self.types
+            .iter()
+            .find(|t| t.id == kind)
+            .map(|t| (self.id.as_str(), t.general.as_slice()))
+    }
+
+    /// Resolve declared settings before loading code. Ignore keys owned by other types.
+    pub fn general(
+        &self,
+        kind: &str,
+        saved: &BTreeMap<String, PluginSettings>,
+    ) -> io::Result<Option<Value>> {
+        let (id, fields) = self
+            .fields(kind)
+            .ok_or_else(|| invalid("unknown source type"))?;
+        let mut values = Map::new();
+        for f in fields {
+            let Some(v) = f.value(saved.get(id), kind) else {
+                continue;
+            };
+            if !f.accepts(v) {
+                return Err(invalid(format!(
+                    "invalid setting {}.{kind}.{}",
+                    self.id, f.key
+                )));
+            }
+            values.insert(f.key.clone(), v.clone());
+        }
+        Ok((!values.is_empty()).then(|| serde_json::json!({"general": values})))
     }
 
     /// Print source types and available fields without exposing saved values.
