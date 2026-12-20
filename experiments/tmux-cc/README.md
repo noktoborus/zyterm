@@ -12,7 +12,7 @@ cargo run -p tmux-cc -- record pause --tmux tmux-3.8
 cargo run -p tmux-cc -- show crates/zyt-tmux/tests/data/attach-3.3a.txt
 ```
 
-- tmux runs through `zyt-pty`, the way the program runs a console, on a server
+- tmux runs through `ptry-driver`, the way the program runs a console, on a server
   of its own (`-L zyterm-cc-<pid>-<tag> -f /dev/null`), killed when the run
   ends; no server of the user is touched. The shell of its pane is `sh` with a
   prompt of `$ `, so a recording carries nothing of the machine.

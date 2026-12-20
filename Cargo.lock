@@ -4277,6 +4277,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
+name = "ptry-driver"
+version = "1.9.6"
+dependencies = [
+ "filedescriptor",
+ "portable-pty",
+ "rustix 1.1.4",
+ "thiserror 2.0.20",
+ "zyt-bytes",
+]
+
+[[package]]
 name = "pty-throttle"
 version = "1.9.6"
 dependencies = [
@@ -4845,6 +4856,19 @@ dependencies = [
  "ryu",
  "serde",
  "unsafe-libyaml",
+]
+
+[[package]]
+name = "serial-driver"
+version = "1.9.6"
+dependencies = [
+ "libc",
+ "log",
+ "serde",
+ "serialport",
+ "tempfile",
+ "thiserror 2.0.20",
+ "zyt-bytes",
 ]
 
 [[package]]
@@ -5473,7 +5497,7 @@ name = "tmux-cc"
 version = "1.9.6"
 dependencies = [
  "crossterm",
- "zyt-pty",
+ "ptry-driver",
 ]
 
 [[package]]
@@ -7342,17 +7366,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "zyt-pty"
-version = "1.9.6"
-dependencies = [
- "filedescriptor",
- "portable-pty",
- "rustix 1.1.4",
- "thiserror 2.0.20",
- "zyt-bytes",
-]
-
-[[package]]
 name = "zyt-script"
 version = "1.9.6"
 dependencies = [
@@ -7376,19 +7389,6 @@ dependencies = [
  "windows 0.62.2",
  "xdg",
  "zmodem2",
- "zyt-bytes",
-]
-
-[[package]]
-name = "zyt-serial"
-version = "1.9.6"
-dependencies = [
- "libc",
- "log",
- "serde",
- "serialport",
- "tempfile",
- "thiserror 2.0.20",
  "zyt-bytes",
 ]
 
@@ -7450,11 +7450,13 @@ dependencies = [
  "palette",
  "pollster",
  "portable-pty",
+ "ptry-driver",
  "raw-window-handle",
  "rust-i18n",
  "serde",
  "serde_json",
  "serde_yaml_ng",
+ "serial-driver",
  "shlex 1.3.0",
  "sys-locale",
  "tempfile",
@@ -7469,9 +7471,7 @@ dependencies = [
  "zyt-config",
  "zyt-files",
  "zyt-keymux",
- "zyt-pty",
  "zyt-script",
- "zyt-serial",
  "zyt-term",
  "zyt-term-egui",
  "zyt-tmux",

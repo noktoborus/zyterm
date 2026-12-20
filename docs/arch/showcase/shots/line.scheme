@@ -1,4 +1,4 @@
-# subsystems: source (zyt-serial, zyt-pty, src/containers.rs), the line (src/), screen (src/screen), scripts (zyt-script, src/scripts.rs)
+# subsystems: source (serial-driver, ptry-driver, src/containers.rs), the line (src/), screen (src/screen), scripts (zyt-script, src/scripts.rs)
 # Now: the code as it is (src/line.rs).
 title The line: one owner, one API for the screen and a script
 lanes I/O worker | Source | Line (src/) | Thread of the screen | Thread of the script

@@ -1,4 +1,4 @@
-# zyt-pty
+# ptry-driver
 
 Local console as a byte stream.
 

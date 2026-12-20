@@ -3,8 +3,8 @@
 
 #![cfg(target_os = "linux")]
 
+use ptry_driver::{PtyConfig, PtySession};
 use std::time::{Duration, Instant};
-use zyt_pty::{PtyConfig, PtySession};
 
 /// Longest a test waits for what it is looking for.
 const LIMIT: Duration = Duration::from_secs(5);

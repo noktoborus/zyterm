@@ -2,10 +2,10 @@
 #[path = "../abi.rs"]
 pub mod abi;
 use abi::Step;
+use ptry_driver::{PtyConfig, PtyError, PtySession};
 use serde::Deserialize;
 use std::ffi::{CStr, CString};
 use std::sync::Arc;
-use zyt_pty::{PtyConfig, PtyError, PtySession};
 
 #[derive(Deserialize)]
 struct Size {

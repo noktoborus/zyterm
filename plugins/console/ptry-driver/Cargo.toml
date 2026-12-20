@@ -1,5 +1,5 @@
 [package]
-name = "zyt-pty"
+name = "ptry-driver"
 description = "Local console (PTY) byte stream"
 version.workspace = true
 edition.workspace = true

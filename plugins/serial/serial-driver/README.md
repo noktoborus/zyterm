@@ -1,4 +1,4 @@
-# zyt-serial
+# serial-driver
 
 Serial port access without a user interface dependency.
 

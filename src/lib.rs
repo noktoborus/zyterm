@@ -9,5 +9,5 @@ pub use native::{Instance, Progress};
 #[path = "../plugins/abi.rs"]
 pub mod abi;
 
-#[path = "../crates/zyt-serial/src/model/mod.rs"]
+#[path = "../plugins/serial/serial-driver/src/model/mod.rs"]
 pub mod line;

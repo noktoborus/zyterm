@@ -1,11 +1,11 @@
 //! The serial protocol owns one supervisor per open path.
 use super::abi::Step;
 use serde_json::{Value, json};
+use serial_driver::{PortBackend, PortError, PortSupervisor, Result, SupervisorConfig};
 use std::{
     ffi::{CStr, CString},
     sync::{Arc, Mutex},
 };
-use zyt_serial::{PortBackend, PortError, PortSupervisor, Result, SupervisorConfig};
 
 struct Serial {
     live: Arc<Mutex<bool>>,
@@ -33,7 +33,7 @@ fn command(
     backend: impl FnOnce() -> Box<dyn PortBackend>,
 ) -> Result<Value> {
     if op == b"discover" {
-        let ports = zyt_serial::available_ports()?;
+        let ports = serial_driver::available_ports()?;
         let targets: Vec<_> = ports
             .iter()
             .filter(|p| p.accessible)

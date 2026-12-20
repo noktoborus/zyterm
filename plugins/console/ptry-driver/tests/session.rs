@@ -1,7 +1,7 @@
 //! Local console behaviour.
 
+use ptry_driver::{PtyConfig, PtySession};
 use std::time::{Duration, Instant};
-use zyt_pty::{PtyConfig, PtySession};
 
 fn wait_for(mut check: impl FnMut() -> bool) -> bool {
     let deadline = Instant::now() + Duration::from_secs(5);

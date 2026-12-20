@@ -44,7 +44,7 @@ RULE build.cache : take cache settings from the caller's environment
 ## Layout
 
 RULE binary = the root package `zyterm`
-RULE library_code = crates/* and the native plugin host in src/lib.rs
+RULE library_code = crates/*, plugins/*/*-driver and the native plugin host in src/lib.rs
 RULE plugins.lang = Rust only, including test libraries
 THEN share the binary interface in `plugins/abi.rs` with each cdylib
 RULE plugins.sources = Rust cdylibs in `plugins/console`, `plugins/containers` and `plugins/serial`
@@ -76,10 +76,10 @@ RULE crate.deps : a library crate depends on no other library crate of this work
 WHY  a crate that needs a sibling is not one purpose any more
 THEN move the shared part into the binary, or make it its own crate both may use
 EX+  zyt-term-egui -> zyt-term        it renders it
-EX+  zyt-serial, zyt-pty, zyt-script -> zyt-bytes
+EX+  serial-driver, ptry-driver, zyt-script -> zyt-bytes
                                      the buffer of payload they share, a crate
                                      of its own
-EX-  zyt-serial -> zyt-config
+EX-  serial-driver -> zyt-config
 REF  ARCHITECTURE.md
 
 RULE crate.knowledge : a library crate knows nothing of the interface, the configuration files or the other crates' types
@@ -100,7 +100,7 @@ THEN a change of the menu is made in its own repository, under its
 EX-  egui-plate-menu = { git = "…", branch = "main" }
 
 RULE crate.readme : every crate has a README.md naming its scope, boundaries and errors
-REF  crates/*/README.md
+REF  crates/*/README.md, plugins/*/*-driver/README.md
 
 RULE license = MIT, declared once in `[workspace.package]`
 THEN every member says `license.workspace = true`; none carries a licence of
@@ -165,7 +165,7 @@ REF  `cargo fmt --all --check` says whether it was run, and changes nothing
 ## Documentation files
 
 RULE doc.files = README.md, ARCHITECTURE.md, docs/*.md, crates/*/README.md,
-     docs/arch/showcase/shots/*.scheme
+     plugins/*/*-driver/README.md, docs/arch/showcase/shots/*.scheme
 RULE doc.lang = english, plain and technical
 RULE doc.plans = the branch `plans`, the work that is put off, one file a
      subject, a history of its own
@@ -261,7 +261,7 @@ WHY  two copies of a paragraph go out of date in one of the two places, and
      whoever reads both pays for both
 THEN what a crate answers for goes to its README, what the application decides
      with it goes to the chapter, and the chapter names the README by path
-EX+  The driver itself is `crates/zyt-serial/README.md`.
+EX+  The driver itself is `plugins/serial/serial-driver/README.md`.
 EX-  the table of platform calls standing in a chapter and in the crate README
 
 RULE doc.crate : a crate README carries scope, boundaries and errors, in that

@@ -40,7 +40,7 @@ clones() {
     local tokens=${1:-100} lang
     for lang in rust lua; do
         pmd cpd --minimum-tokens "$tokens" --language "$lang" --format csv_with_linecount_per_file \
-            --dir src --dir crates --dir experiments --dir scripts --dir tests \
+            --dir src --dir crates --dir plugins --dir experiments --dir scripts --dir tests \
             --no-fail-on-violation >"$OUT/clones-$lang.csv" 2>"$OUT/clones-$lang.log" || true
     done
     python3 -I "$HERE/inventory/clones.py" "$OUT/clones-rust.csv" "$OUT/clones-lua.csv"

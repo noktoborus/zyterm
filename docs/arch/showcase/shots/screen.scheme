@@ -1,4 +1,4 @@
-# subsystems: screen (src/screen), window (src/app.rs, src/session), scripts (zyt-script, src/scripts.rs), source (zyt-serial, zyt-pty, src/containers.rs)
+# subsystems: screen (src/screen), window (src/app.rs, src/session), scripts (zyt-script, src/scripts.rs), source (serial-driver, ptry-driver, src/containers.rs)
 # Now: the code as it is.
 title The screen: to_screen, the cache of the state and the page of the window
 lanes Source | Screen | Channels | Script | Window

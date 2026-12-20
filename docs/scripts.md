@@ -176,7 +176,7 @@ waits to be sent) and `lines()`. On a console `params` and `lines` give nil
 and the rest false.
 
 `set_params`, `set_rts` and `set_dtr` wait for the worker of the port, up to
-`zyt_serial::APPLY_LIMIT`: usually a few milliseconds, at most the read timeout
+`serial_driver::APPLY_LIMIT`: usually a few milliseconds, at most the read timeout
 of the driver or the wait of a full buffer. Cancel waits for such a call to
 return; Force does not.
 

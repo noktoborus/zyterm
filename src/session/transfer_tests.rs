@@ -2,10 +2,10 @@
 //! without a script.
 
 use super::*;
+use serial_driver::{ControlLines, LineParams, PortBackend, PortHandle};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use zyt_script::Targets;
-use zyt_serial::{ControlLines, LineParams, PortBackend, PortHandle};
 
 /// A device that records what the application writes and hands back what
 /// the test injects.
@@ -30,7 +30,7 @@ struct FakeBackend {
 }
 
 impl PortBackend for FakeBackend {
-    fn open(&self, _path: &str) -> zyt_serial::Result<Box<dyn PortHandle>> {
+    fn open(&self, _path: &str) -> serial_driver::Result<Box<dyn PortHandle>> {
         Ok(Box::new(FakeHandle {
             device: self.device.clone(),
         }))
@@ -42,11 +42,11 @@ struct FakeHandle {
 }
 
 impl PortHandle for FakeHandle {
-    fn read(&mut self, buf: &mut [u8]) -> zyt_serial::Result<usize> {
+    fn read(&mut self, buf: &mut [u8]) -> serial_driver::Result<usize> {
         std::thread::sleep(Duration::from_millis(5));
         let mut device = self.device.lock().unwrap();
         if std::mem::take(&mut device.unplugged) {
-            return Err(zyt_serial::PortError::Disconnected);
+            return Err(serial_driver::PortError::Disconnected);
         }
         if device.incoming.is_empty() {
             return Ok(0);
@@ -57,42 +57,42 @@ impl PortHandle for FakeHandle {
         Ok(count)
     }
 
-    fn write_some(&mut self, data: &[u8]) -> zyt_serial::Result<usize> {
+    fn write_some(&mut self, data: &[u8]) -> serial_driver::Result<usize> {
         self.device.lock().unwrap().written.extend_from_slice(data);
         Ok(data.len())
     }
 
-    fn lines(&mut self) -> zyt_serial::Result<ControlLines> {
+    fn lines(&mut self) -> serial_driver::Result<ControlLines> {
         Ok(ControlLines {
             dtr: self.device.lock().unwrap().dtr,
             ..ControlLines::default()
         })
     }
 
-    fn set_rts(&mut self, _level: bool) -> zyt_serial::Result<()> {
+    fn set_rts(&mut self, _level: bool) -> serial_driver::Result<()> {
         Ok(())
     }
 
-    fn set_dtr(&mut self, level: bool) -> zyt_serial::Result<()> {
+    fn set_dtr(&mut self, level: bool) -> serial_driver::Result<()> {
         self.device.lock().unwrap().dtr = Some(level);
         Ok(())
     }
 
-    fn discard_output(&mut self) -> zyt_serial::Result<()> {
+    fn discard_output(&mut self) -> serial_driver::Result<()> {
         self.device.lock().unwrap().pending_write = 0;
         Ok(())
     }
 
-    fn line_changes(&mut self) -> Option<zyt_serial::LineEdges> {
+    fn line_changes(&mut self) -> Option<serial_driver::LineEdges> {
         None
     }
 
-    fn set_break(&mut self, held: bool) -> zyt_serial::Result<()> {
+    fn set_break(&mut self, held: bool) -> serial_driver::Result<()> {
         self.device.lock().unwrap().held_break = held;
         Ok(())
     }
 
-    fn set_params(&mut self, params: &LineParams) -> zyt_serial::Result<()> {
+    fn set_params(&mut self, params: &LineParams) -> serial_driver::Result<()> {
         let mut device = self.device.lock().unwrap();
         device.line = LineParams {
             baud_rate: device.only_speed.unwrap_or(params.baud_rate),
@@ -101,19 +101,19 @@ impl PortHandle for FakeHandle {
         Ok(())
     }
 
-    fn line(&mut self) -> zyt_serial::Result<LineParams> {
+    fn line(&mut self) -> serial_driver::Result<LineParams> {
         Ok(self.device.lock().unwrap().line)
     }
 
-    fn flush(&mut self) -> zyt_serial::Result<()> {
+    fn flush(&mut self) -> serial_driver::Result<()> {
         Ok(())
     }
 
-    fn pending_write(&mut self) -> zyt_serial::Result<usize> {
+    fn pending_write(&mut self) -> serial_driver::Result<usize> {
         Ok(self.device.lock().unwrap().pending_write)
     }
 
-    fn pending_read(&mut self) -> zyt_serial::Result<usize> {
+    fn pending_read(&mut self) -> serial_driver::Result<usize> {
         Ok(self.device.lock().unwrap().incoming.len())
     }
 }
@@ -933,9 +933,9 @@ fn a_telnet_client_that_sets_the_line_in_one_packet_is_answered_with_it() {
 
     let line = device.lock().unwrap().line;
     assert_eq!(line.baud_rate, 9600);
-    assert_eq!(line.data_bits, zyt_serial::DataBits::Seven);
-    assert_eq!(line.parity, zyt_serial::Parity::Even);
-    assert_eq!(line.stop_bits, zyt_serial::StopBits::Two);
+    assert_eq!(line.data_bits, serial_driver::DataBits::Seven);
+    assert_eq!(line.parity, serial_driver::Parity::Even);
+    assert_eq!(line.stop_bits, serial_driver::StopBits::Two);
 
     session.cancel_transfer().expect("the script stops");
 }

@@ -68,7 +68,7 @@ writes to the journal of messages:
 
 | level | the messages of |
 | --- | --- |
-| `debug.messages` | `zyterm` and every crate `zyt_*` |
+| `debug.messages` | `zyterm`, `zyt_*`, `ptry_driver` and `serial_driver` |
 | `debug.messages_others` | every other crate: `winit`, `egui`, `wgpu`, `egui_plate_menu`, … |
 
 The two stand apart: the messages of the libraries are written with those of

@@ -34,6 +34,8 @@ def demangle(name):
 
 def crate(path):
     parts = os.path.relpath(path).split(os.sep)
+    if len(parts) > 2 and parts[0] == "plugins" and parts[2].endswith("-driver"):
+        return parts[2]
     if parts[0] in ("crates", "experiments") and len(parts) > 1:
         return parts[1]
     return "zyterm"

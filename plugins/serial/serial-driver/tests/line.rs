@@ -7,9 +7,9 @@
 
 #![cfg(target_os = "linux")]
 
+use serial_driver::{LineParams, PortBackend, PortError, PortHandle, SystemBackend};
 use std::ffi::CStr;
 use std::time::Duration;
-use zyt_serial::{LineParams, PortBackend, PortError, PortHandle, SystemBackend};
 
 /// The far end of the pty, which stands in for the device.
 struct Peer {
@@ -132,10 +132,10 @@ fn parameters_are_changed_on_the_open_port() {
 
     let asked = LineParams {
         baud_rate: 9600,
-        data_bits: zyt_serial::DataBits::Seven,
-        parity: zyt_serial::Parity::Even,
-        stop_bits: zyt_serial::StopBits::Two,
-        flow_control: zyt_serial::FlowControl::Hardware,
+        data_bits: serial_driver::DataBits::Seven,
+        parity: serial_driver::Parity::Even,
+        stop_bits: serial_driver::StopBits::Two,
+        flow_control: serial_driver::FlowControl::Hardware,
         hupcl: false,
         ..LineParams::default()
     };
@@ -143,8 +143,8 @@ fn parameters_are_changed_on_the_open_port() {
     assert_eq!(
         port.line().expect("the line reads back"),
         LineParams {
-            data_bits: zyt_serial::DataBits::Eight,
-            parity: zyt_serial::Parity::None,
+            data_bits: serial_driver::DataBits::Eight,
+            parity: serial_driver::Parity::None,
             ..asked
         }
     );

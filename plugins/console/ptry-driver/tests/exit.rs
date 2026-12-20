@@ -3,8 +3,8 @@
 
 #![cfg(unix)]
 
+use ptry_driver::{PtyConfig, PtySession};
 use std::time::{Duration, Instant};
-use zyt_pty::{PtyConfig, PtySession};
 
 /// Longest a test waits for a program that was told to leave at once.
 const LIMIT: Duration = Duration::from_secs(5);

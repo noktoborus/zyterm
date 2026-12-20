@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use zyt_config::ConfigStore;
 
-#[path = "../crates/zyt-pty/src/shell.rs"]
+#[path = "../plugins/console/ptry-driver/src/shell.rs"]
 mod shell;
 pub use shell::default_shell;
 

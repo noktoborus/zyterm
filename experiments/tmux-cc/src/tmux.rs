@@ -3,7 +3,7 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use zyt_pty::{PtyConfig, PtySession};
+use ptry_driver::{PtyConfig, PtySession};
 
 /// Which way a chunk went.
 #[derive(Clone, Copy, PartialEq, Eq)]

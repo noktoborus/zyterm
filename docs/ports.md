@@ -1,7 +1,7 @@
 # Ports
 
 The driver itself — the calls of each platform, the modem lines, the signal
-history, enumeration — is `crates/zyt-serial/README.md`. This chapter is what
+history, enumeration — is `plugins/serial/serial-driver/README.md`. This chapter is what
 the application does with it.
 
 ## State machine
@@ -87,13 +87,13 @@ the driver; `Down` and `Up` are a line set by hand.
 - `App::set_line_manual` is the menu of the right button. Taking a line by hand
   keeps the level the driver reports, so the line does not move. Handing it
   back puts the line on the level the driver gave it on open
-  (`crates/zyt-serial/README.md`).
+  (`plugins/serial/serial-driver/README.md`).
 - A script sets the holds too (`docs/scripts.md`), so a line a telnet client
   sets is set by hand. It is not written into the file. RFC 2217 has no way to
   hand a line back.
 
 `HUPCL` has no control at all where the platform has no `termios`:
-`zyt_serial::HUPCL_SUPPORTED` is what the settings page asks before drawing the
+`zyterm::line::HUPCL_SUPPORTED` is what the settings page asks before drawing the
 switch, because a switch that decides nothing looks like it decides something.
 `LineParams::flush_on_open` empties both driver queues after the parameters are
 on the line, and in that order: what stood in the input queue was framed by

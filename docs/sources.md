@@ -88,7 +88,7 @@ mtime.
 A scan of the ports reads the file system, so it runs only while the source menu
 stands, once a second (`App::list_sources_again`, `PlateMenu::refill`). The menu
 lists the ports the process may open — `PortInfo::accessible` — and counts the
-rest. What a scan finds is `crates/zyt-serial/README.md`.
+rest. What a scan finds is `plugins/serial/serial-driver/README.md`.
 
 `ctrl+shift+o` (`port.choose`) shows the menu. A new console replaces the
 current connection after the program starts. `port.disconnect` is a menu entry with no key, because it
@@ -137,7 +137,7 @@ as every other failure is (`docs/ui.md`, *What the window says, and where*).
 
 ### ConPTY on Windows
 
-A console on Windows runs through ConPTY (`zyt-pty`, `portable-pty`). The one
+A console on Windows runs through ConPTY (`ptry-driver`, `portable-pty`). The one
 of the system draws its own screen buffer again rather than passing the stream
 on, and drops a DCS it does not know (microsoft/terminal#17313): `ESC P1000p`
 never arrives, and tmux in control mode cannot start. The ConPTY of Windows
@@ -163,7 +163,7 @@ ConPTY of the system is used, and control mode does not start: `Entering` hands
 what came back to the plain terminal.
 
 Not yet checked on a Windows machine, with the ConPTY carried: that `ESC P1000p`
-and `ESC \` reach `zyt-pty` as written, that a `%output` wider than the console
+and `ESC \` reach `ptry-driver` as written, that a `%output` wider than the console
 arrives as one line, that a command line of this side reaches tmux ending in
 `\n`, and `wsl tmux -CC` and `ssh -t host tmux -CC` both.
 

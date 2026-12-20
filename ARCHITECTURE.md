@@ -41,13 +41,13 @@ zyterm (binary: eframe, rust-i18n, dark-light, egui-file-dialog,
 └── zyt-bytes     payload buffer, optional Tokio waits
 
 Source libraries
-├── console       zyt-pty, portable-pty
+├── console       ptry-driver, portable-pty
 ├── containers    Bollard
-└── serial        zyt-serial, libc (Linux), serialport (Windows)
+└── serial        serial-driver, libc (Linux), serialport (Windows)
 ```
 
 No library crate depends on another, except `zyt-term-egui`, which renders
-`zyt-term`, and the three that carry payload — `zyt-serial`, `zyt-pty`,
+`zyt-term`, and the three that carry payload — `serial-driver`, `ptry-driver`,
 `zyt-script` — which share its buffer, `zyt-bytes`. The host and the plugins compile the same value definitions for
 line controls and the same shell resolver. The UI uses `zyterm::line`.
 Device access and PTY workers stay in the plugins. The normal host
@@ -116,7 +116,7 @@ window off the screen ──► main: exit::finish ──► done, or exit::LIMI
 - On Windows the console stops its main process and closes ConPTY.
   Each script has its own job object (see `docs/scripts.md`).
 - A port is emptied before it is closed, so the close does not wait for the
-  line (`crates/zyt-serial/README.md`, *Stop*).
+  line (`plugins/serial/serial-driver/README.md`, *Stop*).
 - What is left when the limit is up, the system closes: descriptors, sockets,
   ports and job handles.
 
@@ -151,7 +151,7 @@ rest.
 
 `take_into` clears the caller buffer and swaps it with the shared one: one lock
 and one pointer swap per read, and no allocation once both buffers stand at
-their size. `zyt-pty` and `zyt-script` use the same type.
+their size. `ptry-driver` and `zyt-script` use the same type.
 
 Control information — connection state, modem lines, errors, transfer progress —
 travels as messages (`PortEvent`, `TransferEvent`): it is small and rare.
@@ -258,6 +258,6 @@ area: a failure stays next to the output it belongs to.
 The working directory of the process is the only answer, and `enter_directory`
 in `src/app.rs` is the only thing that moves it. A console profile moves it at
 the connection and OSC 7 moves it when the shell says so. The file dialog, a
-dropped file, a file move and a new window all read it. `zyt-pty` hands
+dropped file, a file move and a new window all read it. `ptry-driver` hands
 `portable-pty` that directory — it would use the home directory otherwise — and
 knows of no other.

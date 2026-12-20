@@ -78,7 +78,7 @@ awk -v wanted="$wanted" '
 		print
 		next
 	}
-	/path[ \t]*=[ \t]*"crates\// {
+	/path[ \t]*=[ \t]*"(crates|plugins)\// {
 		sub(/version[ \t]*=[ \t]*"[^"]*"/, "version = \"" wanted "\"")
 		print
 		next
@@ -93,7 +93,7 @@ if [ "$(read_version)" != "$wanted" ]; then
 	exit 1
 fi
 
-if grep -E 'path[ \t]*=[ \t]*"crates/' "$manifest" | grep -qF "\"$current\""; then
+if grep -E 'path[ \t]*=[ \t]*"(crates|plugins)/' "$manifest" | grep -qF "\"$current\""; then
 	echo "$name: a path dependency still names $current" >&2
 	exit 1
 fi

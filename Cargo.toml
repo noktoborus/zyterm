@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*", "experiments/*"]
+members = ["crates/*", "plugins/*/*-driver", "experiments/*"]
 
 [workspace.package]
 version = "1.9.6"
@@ -78,9 +78,9 @@ egui-plate-menu = { git = "https://github.com/noktoborus/egui-plate-menu", rev =
 zyt-config = { path = "crates/zyt-config", version = "1.9.6" }
 zyt-files = { path = "crates/zyt-files", version = "1.9.6" }
 zyt-keymux = { path = "crates/zyt-keymux", version = "1.9.6" }
-zyt-pty = { path = "crates/zyt-pty", version = "1.9.6" }
+ptry-driver = { path = "plugins/console/ptry-driver", version = "1.9.6" }
 zyt-script = { path = "crates/zyt-script", version = "1.9.6" }
-zyt-serial = { path = "crates/zyt-serial", version = "1.9.6" }
+serial-driver = { path = "plugins/serial/serial-driver", version = "1.9.6" }
 zyt-bytes = { path = "crates/zyt-bytes", version = "1.9.6" }
 zyt-term = { path = "crates/zyt-term", version = "1.9.6" }
 zyt-term-egui = { path = "crates/zyt-term-egui", version = "1.9.6" }
@@ -160,8 +160,8 @@ tempfile.workspace = true
 egui_kittest = { workspace = true, features = ["eframe"] }
 portable-pty.workspace = true
 serde_yaml_ng.workspace = true
-zyt-pty.workspace = true
-zyt-serial.workspace = true
+ptry-driver.workspace = true
+serial-driver.workspace = true
 
 [[example]]
 name = "echo"

@@ -1,7 +1,7 @@
 //! A real tmux in control mode, and what it says.
 //!
 //! The protocol of `tmux -CC` is written down from what tmux does, not from
-//! what its manual says it does, so this runs one — through `zyt-pty`, the way
+//! what its manual says it does, so this runs one — through `ptry-driver`, the way
 //! the program starts a console — on a server of its own, and keeps every byte.
 //!
 //! - `record <scenario>` runs a scenario and writes the bytes both ways into

@@ -19,7 +19,7 @@
 #![deny(missing_docs)]
 
 #[cfg(not(any(target_os = "linux", windows)))]
-compile_error!("zyt-serial is built for linux and windows");
+compile_error!("serial-driver is built for linux and windows");
 
 mod backend;
 #[cfg(windows)]

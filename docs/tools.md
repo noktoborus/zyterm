@@ -19,8 +19,8 @@ cargo install --locked rustloc --version 0.29.0
 
 | task | command |
 | --- | --- |
-| Cross-compile the console exit tests with MinGW-w64 | `cargo test -p zyt-pty --test windows_exit --target x86_64-pc-windows-gnu --no-run` |
-| Run them on Windows | `cargo test -p zyt-pty --test windows_exit` |
+| Cross-compile the console exit tests with MinGW-w64 | `cargo test -p ptry-driver --test windows_exit --target x86_64-pc-windows-gnu --no-run` |
+| Run them on Windows | `cargo test -p ptry-driver --test windows_exit` |
 
 Wine 11.0 rejects the `--inheritcursor` option that its console host receives
 when `portable-pty` asks to inherit the cursor. Check the output on Windows.

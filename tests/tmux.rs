@@ -1,5 +1,5 @@
 //! The protocol of tmux control mode against a real tmux, every version on the
-//! path, started through `zyt-pty` as a console starts a program, on a server
+//! path, started through `ptry-driver` as a console starts a program, on a server
 //! of its own: `tmux -L zyterm-test-<pid>-… -f /dev/null -CC`.
 //!
 //! The mode of the program itself — a pane shown, input, the size, the end —
@@ -11,7 +11,7 @@
 
 use std::time::{Duration, Instant};
 
-use zyt_pty::{PtyConfig, PtySession};
+use ptry_driver::{PtyConfig, PtySession};
 use zyt_tmux::{Client, Command, Notice, PaneId, Part, Piece, Reply, Sink, Splitter};
 
 /// How long a case waits for what tmux is to say.

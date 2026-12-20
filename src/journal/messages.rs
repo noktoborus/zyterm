@@ -1,10 +1,8 @@
 //! The messages of the `log` crate: to stderr as `RUST_LOG` says, as before,
 //! and to the journal of messages as the block *Debugging* says.
 //!
-//! A message is of zyterm when its target is `zyterm` or a crate `zyt_*`, and
-//! of the others otherwise; each side has its level (`debug.messages`,
-//! `debug.messages_others`), so the messages of the libraries can be written
-//! without those of zyterm, and the other way round.
+//! The application and its drivers share the level in `debug.messages`.
+//! Other libraries use `debug.messages_others`.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -68,8 +66,9 @@ static LOGGER: OnceLock<&'static Logger> = OnceLock::new();
 impl Logger {
     /// The level a message of `target` is written to the journal from.
     fn journal_level(&self, target: &str) -> log::LevelFilter {
+        let name = target.split_once("::").map_or(target, |(name, _)| name);
         let ours =
-            target == "zyterm" || target.starts_with("zyterm::") || target.starts_with("zyt_");
+            matches!(name, "zyterm" | "serial_driver" | "ptry_driver") || name.starts_with("zyt_");
         let level = match ours {
             true => &self.zyterm,
             false => &self.others,
@@ -211,9 +210,16 @@ mod tests {
             logger.journal_level("zyterm::tmux"),
             log::LevelFilter::Debug
         );
+        for target in [
+            "serial_driver::supervisor",
+            "ptry_driver",
+            "zyt_term::input",
+        ] {
+            assert_eq!(logger.journal_level(target), log::LevelFilter::Debug);
+        }
         assert_eq!(
-            logger.journal_level("zyt_serial::supervisor"),
-            log::LevelFilter::Debug
+            logger.journal_level("serial_driver_extra"),
+            log::LevelFilter::Off
         );
         assert_eq!(
             logger.journal_level("winit::platform"),

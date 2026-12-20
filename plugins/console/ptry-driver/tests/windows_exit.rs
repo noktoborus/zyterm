@@ -2,8 +2,8 @@
 
 #![cfg(windows)]
 
+use ptry_driver::{PtyConfig, PtySession};
 use std::time::{Duration, Instant};
-use zyt_pty::{PtyConfig, PtySession};
 
 fn cmd(line: &str) -> PtySession {
     let config = PtyConfig {

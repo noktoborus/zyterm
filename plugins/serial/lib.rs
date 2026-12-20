@@ -9,5 +9,5 @@ mod source;
 /// Keep the ABI context alive until stop returns.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zyt_source_v1(step: *mut abi::Step) {
-    unsafe { source::step(step, || Box::new(zyt_serial::SystemBackend::new())) }
+    unsafe { source::step(step, || Box::new(serial_driver::SystemBackend::new())) }
 }

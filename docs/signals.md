@@ -57,7 +57,7 @@ Above the rows stands the track, `statusbar::delta_track`:
 ## The plate of the signals
 
 What a sample holds, which bits there are, how pulses are caught and when the
-history is cleared is `crates/zyt-serial/README.md`.
+history is cleared is `plugins/serial/serial-driver/README.md`.
 
 `ui::signals::edge` decides whether it is drawn and against which edge:
 `signals_pinned` when it is pinned, the foot while `signals_hovered &&
@@ -95,12 +95,12 @@ press.
 A console has no lines to poll and no driver keeping a queue. `HOLD` is the one
 control of that row it does have: `Session::set_read_hold` answers both kinds —
 a port through `PortSupervisor::set_read_hold`, a console through
-`PtySession::set_read_hold`, which is a `zyt_pty::ReadHold` the reading thread
+`PtySession::set_read_hold`, which is a `ptry_driver::ReadHold` the reading thread
 waits on. Nothing is lost by either, so the two are one state with one letter
 and one command (`port.toggle_hold`).
 
 A console keeps its samples in the session and not in a worker:
-`Session::sample_console` pushes one `zyt_serial::LineSample` per step of
+`Session::sample_console` pushes one `zyterm::line::LineSample` per step of
 `lines_interval`, the step a port is polled at, so the span under the tracks
 means the same for both. Steps the window drew no frame for are filled with
 samples of nothing crossing, since a byte crossing is what asks for a frame; the
@@ -157,14 +157,14 @@ one thing, which no row of letters showing what is true now could.
 Two groups with a line between them, what this side drives above what the peer
 does, each led by the data of its own direction because the handshake is what
 leads to the bytes. The order is `ui::signals::TRACKS` and not the crate's:
-`zyt-serial` knows which signals there are and which side drives each, and a
+`serial-driver` knows which signals there are and which side drives each, and a
 window knows the order they are read in.
 
 Which rows stand is `PortMemory::shown_lines`, a `config::ShownLines` of the
 device, and `statusbar::modem_lines` draws its letters from the same set, so one
 switch decides both and they cannot disagree. `config::StatusLine` is the list
 of what can be switched and the one place a letter is tied to a
-`zyt_serial::Signal` and to the sentence the settings page names it by
+`zyterm::line::Signal` and to the sentence the settings page names it by
 (`StatusLine::note_key`). `ShownLines::draws` answers true for a signal no
 letter names, which is how `TX` and `RX` are always drawn: they are what the
 tracks of the lines are read against.

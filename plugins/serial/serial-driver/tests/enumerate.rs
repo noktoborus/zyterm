@@ -1,6 +1,6 @@
 //! Enumeration on the running system.
 
-use zyt_serial::{PortError, PortId, accessible_ports, available_ports};
+use serial_driver::{PortError, PortId, accessible_ports, available_ports};
 
 #[test]
 fn enumeration_does_not_fail() {

@@ -1,11 +1,11 @@
 //! State machine tests driven by a fake device.
 
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-use zyt_serial::{
+use serial_driver::{
     ControlLines, LineHold, LineParams, PortBackend, PortError, PortEvent, PortHandle, PortId,
     PortState, PortSupervisor, Result, STOP_LIMIT, Signal, SupervisorConfig,
 };
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 struct Device {
     present: bool,
@@ -139,10 +139,10 @@ impl PortHandle for FakeHandle {
         Ok(())
     }
 
-    fn line_changes(&mut self) -> Option<zyt_serial::LineEdges> {
-        Some(zyt_serial::LineEdges {
+    fn line_changes(&mut self) -> Option<serial_driver::LineEdges> {
+        Some(serial_driver::LineEdges {
             ring: self.device.lock().unwrap().rings,
-            ..zyt_serial::LineEdges::default()
+            ..serial_driver::LineEdges::default()
         })
     }
 
@@ -609,7 +609,7 @@ fn a_poll_that_changed_nothing_still_leaves_a_sample() {
     let mut standing = 0;
     let mut samples = Vec::new();
     assert!(wait_for(|| {
-        supervisor.history(zyt_serial::LINE_HISTORY_SAMPLES, &mut samples);
+        supervisor.history(serial_driver::LINE_HISTORY_SAMPLES, &mut samples);
         standing = samples
             .iter()
             .filter(|sample| sample.has(Signal::Cts))
@@ -653,7 +653,7 @@ fn a_byte_that_crossed_marks_the_sample_it_crossed_in_and_no_later_one() {
     let mut samples = Vec::new();
     assert!(
         wait_for(|| {
-            supervisor.history(zyt_serial::LINE_HISTORY_SAMPLES, &mut samples);
+            supervisor.history(serial_driver::LINE_HISTORY_SAMPLES, &mut samples);
             samples.iter().any(|sample| sample.has(Signal::Sent))
         }),
         "the byte that went out marks a sample"
@@ -666,7 +666,7 @@ fn a_byte_that_crossed_marks_the_sample_it_crossed_in_and_no_later_one() {
     assert_eq!(marked, 1, "and only the one it crossed in");
 
     assert!(wait_for(|| {
-        supervisor.history(zyt_serial::LINE_HISTORY_SAMPLES, &mut samples);
+        supervisor.history(serial_driver::LINE_HISTORY_SAMPLES, &mut samples);
         matches!(samples.last(), Some(last) if !last.has(Signal::Sent))
     }));
 }
@@ -699,7 +699,7 @@ fn a_device_that_went_away_is_sampled_as_nothing() {
     ));
     let mut samples = Vec::new();
     assert!(wait_for(|| {
-        supervisor.history(zyt_serial::LINE_HISTORY_SAMPLES, &mut samples);
+        supervisor.history(serial_driver::LINE_HISTORY_SAMPLES, &mut samples);
         samples.iter().any(|sample| sample.has(Signal::Cts))
     }));
     let before = samples.len();
@@ -715,13 +715,13 @@ fn a_device_that_went_away_is_sampled_as_nothing() {
 
     assert!(
         wait_for(|| {
-            supervisor.history(zyt_serial::LINE_HISTORY_SAMPLES, &mut samples);
+            supervisor.history(serial_driver::LINE_HISTORY_SAMPLES, &mut samples);
             matches!(samples.last(), Some(last) if !last.has(Signal::Cts))
         }),
         "a port that is gone is sampled as every signal down"
     );
 
-    supervisor.history(zyt_serial::LINE_HISTORY_SAMPLES, &mut samples);
+    supervisor.history(serial_driver::LINE_HISTORY_SAMPLES, &mut samples);
     assert!(
         samples.len() > before && samples.iter().any(|sample| sample.has(Signal::Cts)),
         "and what the lines did before it went is still there"
@@ -759,7 +759,7 @@ fn a_held_port_is_not_read_until_the_hold_is_let_go() {
     let mut samples = Vec::new();
     assert!(
         wait_for(|| {
-            supervisor.history(zyt_serial::LINE_HISTORY_SAMPLES, &mut samples);
+            supervisor.history(serial_driver::LINE_HISTORY_SAMPLES, &mut samples);
             matches!(samples.last(), Some(last) if last.has(Signal::Held))
         }),
         "the hold reaches the worker and its samples say so"
@@ -821,7 +821,7 @@ fn a_ring_between_two_polls_is_not_lost() {
     ));
     let mut samples = Vec::new();
     assert!(wait_for(|| {
-        supervisor.history(zyt_serial::LINE_HISTORY_SAMPLES, &mut samples);
+        supervisor.history(serial_driver::LINE_HISTORY_SAMPLES, &mut samples);
         samples.len() >= 2
     }));
     assert!(
@@ -835,7 +835,7 @@ fn a_ring_between_two_polls_is_not_lost() {
 
     assert!(
         wait_for(|| {
-            supervisor.history(zyt_serial::LINE_HISTORY_SAMPLES, &mut samples);
+            supervisor.history(serial_driver::LINE_HISTORY_SAMPLES, &mut samples);
             samples.iter().any(|sample| sample.has(Signal::Ring))
         }),
         "the counters put the pulse in the sample of the step it happened in"
