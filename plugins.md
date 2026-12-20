@@ -21,8 +21,8 @@ behavior. They cannot isolate a plugin from the host.
 ## Where to resume
 
 All existing sources use [Rust plugins](closed/plugin-runner.md).
-Next add list, map and target set editors. Reuse the scalar controls
-for profile fields and forms. Save profiles and history.
+Next add prepare, live choices and cancellation. Reuse the static profile
+controls. Check the runner with several events per request.
 Check real engines, serial hardware and installed builds on both platforms.
 Use egui_kittest for terminal UI tests.
 Use the [early timing study](plugins/echo.md) as a baseline only.
@@ -171,7 +171,7 @@ options separate from terminal preferences and runtime state.
 | --- | --- |
 | Application | ZYTerm owns type enablement, source order and history, default source, terminal, scripts, journal and buffer limits. |
 | General | Reuse saved plugin values and type overrides across profiles. |
-| Profile | Key by plugin, type and stable profile ID. Store a stable target ID separately. Allow two profiles for one target. |
+| Profile | Use the saved profile and target IDs during preparation. |
 | Request | Hold live choices, form answers and preparation handles until completion or cancellation. |
 | Session | Report capabilities, current state, counters and errors. Never restore handles or transient state from disk. |
 
@@ -198,10 +198,7 @@ without an observed need.
 
 Use stable keys, a type, localized English and Russian labels, optional
 help, required flag, default and constraints. Use choice IDs independent
-of display text. Start with booleans, integers with bounds, strings,
-a single choice, ordered string lists, key/value pairs and target ID sets.
-Use a target picker for probe permissions. Allow a missing saved target
-to be removed even when offline. Filter fields by platform and capabilities.
+of display text. Add live choices to the existing static fields. Filter fields by platform and capabilities.
 Use the same field descriptions for forms. Always give controls accessible
 names. Keep UI layout and widgets in the host.
 
@@ -224,9 +221,9 @@ Example fragment of a Bluetooth type in the manifest.
 ### Applying settings
 
 1. Show invalid manifest keys and collection errors with the plugin and field name.
-2. Apply the same type checks to profile values on edit and before open.
+2. Validate live replies against the current preparation request.
    Keep unknown fields on unrelated saves.
-3. Send profile values to prepare or open. Keep the host store private.
+3. Send the needed profile values to prepare. Keep the host store private.
 4. Apply general changes on the next relevant operation. Revoking probe
    permission cancels pending automatic probes. Use explicit supported
    commands for live changes. Keep the last confirmed state on failure.
@@ -247,7 +244,7 @@ answers. Use submitted values only for the requested operation.
 
 Tie the form to the request and target. On cancellation, send no values
 and leave saved answers unchanged. Discard pending forms when the instance
-stops. Test two profiles with the same field names and a cancelled form.
+stops. Test cancellation during preparation and late replies.
 
 ## Preparing a connection
 

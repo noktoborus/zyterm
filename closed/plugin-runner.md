@@ -51,4 +51,12 @@ zyt_source_v1. Running it on Windows remains open.
 - 4239839 resolves shared settings, type overrides and defaults. The window
   edits booleans, integers and strings without loading a library. Tests
   check reset, typing, YAML round trips, bounds and discovery arguments.
-  Lists, maps and target sets still use the file.
+- 41e2a3b adds ordered lists, map entries and device checkboxes. Saved
+  targets remain removable when offline.
+
+## Static profiles
+
+- 23d35b5 opens static forms on fixed and discovered targets. The host
+  recalls answers by plugin, type, target and profile. A cancelled draft
+  leaves the line and saved answers alone. The window test reads back
+  two profiles after editing one. The masked PIN stays out of settings.
