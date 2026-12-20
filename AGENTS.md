@@ -33,6 +33,14 @@ RULE platform_code : platform specific code is `cfg` gated
 EX+  #[cfg(target_os = "linux")] fn text(&mut self) -> Option<String>
 EX-  two source trees, one per platform
 
+## Build environment
+
+RULE build.env : keep `flake.nix` and `flake.lock` at the root; the dev
+     shell provides the tools and system libraries for builds and checks
+THEN run the project commands with `nix develop --command` or from the
+     dev shell
+RULE build.cache : take cache settings from the caller's environment
+
 ## Layout
 
 RULE binary = the root package `zyterm`
