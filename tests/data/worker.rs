@@ -5,6 +5,10 @@ use std::{ffi::CStr, thread};
 
 #[derive(Default)]
 struct State {
+    scans: usize,
+    selected: bool,
+    pending: Option<u64>,
+    signal: bool,
     opening: Option<u64>,
     write: Option<thread::JoinHandle<u8>>,
 }
@@ -31,7 +35,44 @@ pub unsafe extern "C" fn zyt_source_v1(s: *mut abi::Step) {
     let state = unsafe { &mut *s.state.cast::<State>() };
     let reply = |id, name: &CStr| unsafe { (s.event)(s.host, id, name.as_ptr(), c"{}".as_ptr()) };
     match op {
+        Some(b"discover") => {
+            state.scans += 1;
+            if state.selected {
+                if state.pending.is_some() {
+                    return reply(s.id, c"error");
+                }
+                state.pending = Some(s.id);
+                state.signal = true;
+                return;
+            }
+            if let Some(old) = state.pending.take() {
+                reply(old, c"error");
+            }
+            let rows = if state.scans == 1 {
+                c"{\"targets\":[{\"id\":\"a:1\",\"name\":\"Alpha\"},{\"id\":\"b\",\"name\":\"Beta\"}]}"
+            } else {
+                c"{\"targets\":[{\"id\":\"b\",\"name\":\"Beta\"},{\"id\":\"a:1\",\"name\":\"Alpha\"}]}"
+            };
+            unsafe { (s.event)(s.host, s.id, c"ok".as_ptr(), rows.as_ptr()) }
+        }
+        Some(b"cancel") => {
+            if let Some(id) = state.pending
+                && !s.args.is_null()
+                && unsafe { CStr::from_ptr(s.args) }.to_bytes()
+                    == format!(r#"{{"request":{id}}}"#).as_bytes()
+            {
+                state.selected = false;
+            }
+            reply(s.id, c"ok")
+        }
         Some(b"open") => {
+            if state.scans != 0 {
+                if s.args.is_null() || unsafe { CStr::from_ptr(s.args) } != c"{\"target\":\"a:1\"}"
+                {
+                    return reply(s.id, c"error");
+                }
+                state.selected = true;
+            }
             state.opening = Some(s.id);
             let wake = s.wake;
             let host = s.host.expose_provenance();
@@ -57,6 +98,9 @@ pub unsafe extern "C" fn zyt_source_v1(s: *mut abi::Step) {
             if let Some(id) = state.opening.take() {
                 reply(id, c"ok");
                 return;
+            }
+            if s.rx_room > 0 && std::mem::take(&mut state.signal) {
+                unsafe { (s.rx)(s.host, b"!".as_ptr(), 1) }
             }
             if state.write.is_none() && s.tx_len > 0 {
                 let byte = unsafe { *s.tx };

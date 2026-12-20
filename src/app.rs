@@ -3911,6 +3911,9 @@ impl App {
     /// missing.
     pub fn open_source_menu(&mut self) {
         self.containers.close();
+        for t in &mut self.plugins {
+            t.close_list();
+        }
         self.refresh_sources();
         let items = crate::ui::connect::items(self);
         if let Err(error) = self.menu.open(items) {
@@ -3939,16 +3942,25 @@ impl App {
         if !self.menu.is_open() {
             self.source_menu = false;
             self.containers.close();
+            for t in &mut self.plugins {
+                t.close_list();
+            }
             self.sources_listed = None;
             return;
         }
 
-        let changed = self.containers.update();
+        let mut changed = self.containers.update();
+        for t in &mut self.plugins {
+            changed |= t.update();
+        }
         let left = self.sources_listed.map_or(Duration::ZERO, |listed| {
             SOURCES_INTERVAL.saturating_sub(listed.elapsed())
         });
         if left.is_zero() {
             self.containers.refresh(context);
+            for t in &mut self.plugins {
+                t.refresh(context);
+            }
             if self.sources_listed.is_some() {
                 self.refresh_sources();
             }
@@ -3959,6 +3971,13 @@ impl App {
             if !changed {
                 return;
             }
+        }
+        if let Some(t) = self.plugins.iter().find(|t| t.failed) {
+            self.menu.notice(format!(
+                "{} — {}",
+                t.name(self.settings.locale.code()),
+                t!("error.plugin")
+            ));
         }
         let items = crate::ui::connect::items(self);
         if let Err(error) = self.menu.refill(items) {

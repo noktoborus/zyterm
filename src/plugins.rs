@@ -1,24 +1,58 @@
-//! Fixed native sources. Each active source owns a worker and two byte buffers.
+//! Native sources. Each active source owns a worker and two byte buffers.
 
 use crate::config::Settings;
 use crate::screen::Wire;
 use crate::session::ConnectionState;
 use std::io::{self, Error};
 use std::sync::{
-    Arc, Mutex, OnceLock,
-    atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+    Arc, Mutex, OnceLock, Weak,
+    atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst},
     mpsc::SyncSender,
 };
 use std::time::{Duration, Instant};
 use zyt_bytes::ByteSwap;
 use zyterm::{Instance, Manifest};
 
-/// An explicitly enabled source. Listing it does not execute its library.
+/// One target from a complete discovery reply.
+#[derive(serde::Deserialize)]
+pub struct Entry {
+    /// Opaque ID within the source type.
+    pub id: String,
+    /// Label for the menu and session.
+    pub name: String,
+}
+
+#[derive(serde::Deserialize)]
+struct Listing {
+    targets: Vec<Entry>,
+}
+
+fn entries(value: serde_json::Value) -> Option<Vec<Entry>> {
+    let list: Listing = serde_json::from_value(value).ok()?;
+    let mut ids = std::collections::HashSet::new();
+    if list
+        .targets
+        .iter()
+        .any(|t| t.id.trim().is_empty() || t.name.trim().is_empty() || !ids.insert(&t.id))
+    {
+        return None;
+    }
+    Some(list.targets)
+}
+
+/// An explicitly enabled source type.
 pub struct Target {
     /// Source type in the manifest.
     pub kind: String,
     manifest: io::Result<Arc<Manifest>>,
     busy: Arc<AtomicBool>,
+    idle: Option<Arc<Connection>>,
+    active: Weak<Connection>,
+    pending: Option<u64>,
+    /// Stop retries until the next list open.
+    pub failed: bool,
+    /// Dynamic rows, or None for a fixed source.
+    pub rows: Option<Vec<Entry>>,
 }
 
 /// Read only the manifests named by the user. Keep broken entries selectable.
@@ -27,9 +61,12 @@ pub fn targets(settings: &Settings) -> Vec<Target> {
         .plugins
         .iter()
         .map(|(kind, path)| {
+            let mut rows = None;
             let manifest = if path.is_absolute() {
                 Manifest::read(path).and_then(|m| {
-                    m.fixed_name(kind, "en")?;
+                    if m.source(kind, "en")?.1 {
+                        rows = Some(Vec::new());
+                    }
                     Ok(Arc::new(m))
                 })
             } else {
@@ -37,6 +74,11 @@ pub fn targets(settings: &Settings) -> Vec<Target> {
             };
             Target {
                 kind: kind.clone(),
+                rows,
+                idle: None,
+                active: Weak::new(),
+                pending: None,
+                failed: false,
                 manifest,
                 busy: Arc::default(),
             }
@@ -50,17 +92,106 @@ impl Target {
         self.manifest
             .as_ref()
             .ok()
-            .and_then(|m| m.fixed_name(&self.kind, locale).ok())
+            .and_then(|m| m.source(&self.kind, locale).ok().map(|x| x.0))
             .unwrap_or(&self.kind)
     }
 
-    /// Keep library loading and callbacks on a dedicated worker.
+    fn worker(&self) -> Option<Arc<Connection>> {
+        self.idle.clone().or_else(|| self.active.upgrade())
+    }
+
+    /// Invalidate a pending reply before releasing the menu's worker.
+    pub fn close_list(&mut self) {
+        if let Some(rows) = &mut self.rows {
+            rows.clear();
+        }
+        self.failed = false;
+        if self.pending.take().is_some()
+            && let Some(w) = self.worker()
+        {
+            w.0.request.store(0, SeqCst);
+            w.0.notify();
+        }
+        self.idle = None;
+    }
+
+    /// Start at most one scan per type.
+    pub fn refresh(&mut self, ctx: &egui::Context) {
+        if self.rows.is_none() || self.failed || self.pending.is_some() {
+            return;
+        }
+        let w = if let Some(w) = self.worker() {
+            w
+        } else {
+            if self.busy.load(SeqCst) {
+                return;
+            }
+            let Ok(w) = self.spawn(ctx.clone()) else {
+                self.failed = true;
+                return;
+            };
+            self.idle = Some(w.clone());
+            w
+        };
+        let id = w.0.next.fetch_add(2, SeqCst) + 3;
+        self.pending = Some(id);
+        w.0.request.store(id, SeqCst);
+        w.0.notify();
+    }
+
+    /// Accept only the current menu's reply.
+    pub fn update(&mut self) -> bool {
+        let Some(id) = self.pending else { return false };
+        if let Some(w) = self.worker() {
+            if let Some((reply, rows)) = w.0.list.lock().unwrap().take()
+                && reply == id
+            {
+                self.pending = None;
+                self.failed = rows.is_none();
+                self.rows = Some(rows.unwrap_or_default());
+                return true;
+            }
+            if self.busy.load(SeqCst) {
+                return false;
+            }
+        }
+        self.pending = None;
+        self.failed = self.idle.is_some();
+        self.rows = Some(Vec::new());
+        true
+    }
+
+    /// Transfer the menu worker to the session on selection.
     pub fn start(
-        &self,
+        &mut self,
+        id: Option<&str>,
         limit: usize,
         ring: Arc<dyn Fn() + Send + Sync>,
         ctx: egui::Context,
-    ) -> io::Result<Connection> {
+    ) -> io::Result<Arc<Connection>> {
+        let w = match (&self.rows, id) {
+            (None, None) => self.spawn(ctx)?,
+            (Some(rows), Some(id)) if rows.iter().any(|t| t.id == id) => self
+                .idle
+                .take()
+                .ok_or_else(|| Error::other("plugin already active"))?,
+            _ => return Err(Error::other("unknown plugin target")),
+        };
+        self.active = Arc::downgrade(&w);
+        self.close_list();
+        w.0.rx.set_size(limit);
+        w.0.open
+            .set(Open {
+                ring,
+                target: id.map(str::to_owned),
+            })
+            .ok()
+            .unwrap();
+        w.0.notify();
+        Ok(w)
+    }
+
+    fn spawn(&self, ctx: egui::Context) -> io::Result<Arc<Connection>> {
         let manifest = self
             .manifest
             .as_ref()
@@ -72,7 +203,7 @@ impl Target {
             tx: ByteSwap::with_capacity(8192),
             ..Default::default()
         });
-        data.rx.set_size(limit);
+
         let io = data.clone();
         let busy = self.busy.clone();
         if busy.swap(true, SeqCst) {
@@ -82,12 +213,12 @@ impl Target {
         let worker = std::thread::Builder::new()
             .name(format!("plugin-{kind}"))
             .spawn(move || {
-                let result = io.run(&manifest, &kind, ring, &ctx);
+                let result = io.run(&manifest, &kind, &ctx);
                 drop(active);
                 *io.result.lock().unwrap() = Some(result);
                 ctx.request_repaint();
             })?;
-        Ok(Connection(data, Mutex::new(Some(worker))))
+        Ok(Arc::new(Connection(data, Mutex::new(Some(worker)))))
     }
 }
 
@@ -98,8 +229,18 @@ impl Drop for Active {
     }
 }
 
+struct Open {
+    ring: Arc<dyn Fn() + Send + Sync>,
+    target: Option<String>,
+}
+
 #[derive(Default)]
 struct Buffers {
+    open: OnceLock<Open>,
+    /// Open and close use 1 and 2. Each scan reserves the next ID for cancel.
+    next: AtomicU64,
+    request: AtomicU64,
+    list: Mutex<Option<(u64, Option<Vec<Entry>>)>>,
     rx: Arc<ByteSwap>,
     tx: Arc<ByteSwap>,
     pending: AtomicUsize,
@@ -117,58 +258,91 @@ impl Buffers {
         }
     }
 
-    fn run(
-        &self,
-        manifest: &Manifest,
-        kind: &str,
-        ring: Arc<dyn Fn() + Send + Sync>,
-        ctx: &egui::Context,
-    ) -> io::Result<()> {
+    fn run(&self, manifest: &Manifest, kind: &str, ctx: &egui::Context) -> io::Result<()> {
         let mut plugin = unsafe { Instance::load(manifest, kind, self.rx.clone())? };
         self.wake.set(plugin.waker()).unwrap();
-        if self.stop.load(SeqCst) {
-            return Ok(());
-        }
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut result = plugin.step(1, Some((c"open", None)), &[], true)?;
-        loop {
-            if self.stop.load(SeqCst) {
-                return Ok(());
-            }
-            if !result.events.is_empty() {
-                if result.events.len() != 1 || result.events[0].0 != 1 || result.events[0].1 != "ok"
-                {
-                    return Err(Error::other("plugin rejected open"));
-                }
-                break;
-            }
-            if Instant::now() >= deadline || !plugin.wait(Some(deadline)) {
-                return Err(Error::other("plugin open timed out"));
-            }
-            if self.stop.load(SeqCst) {
-                return Ok(());
-            }
-            result = plugin.step(0, None, &[], true)?;
-        }
-        self.opened.store(true, SeqCst);
-        ctx.request_repaint();
         let mut block = Vec::new();
         let mut offset = 0;
-        while !self.stop.load(SeqCst) {
-            if offset == block.len() {
-                self.tx.take_into(&mut block);
-                offset = 0;
-            }
-            let progress = plugin.step(1, None, &block[offset..], self.held.load(SeqCst))?;
+        let mut opening = None;
+        let mut scan = None;
+        let mut last = 0;
+        let timeout = Duration::from_secs(5);
+        loop {
+            let stop = self.stop.load(SeqCst);
+            let request = self.request.load(SeqCst);
+
+            let opened = self.opened.load(SeqCst);
+            let open = self.open.get();
+            let mut command = true;
+            let progress = if let Some(deadline) = scan
+                && (stop || request != last || Instant::now() >= deadline)
+            {
+                scan = None;
+                if request == last {
+                    *self.list.lock().unwrap() = Some((last, None));
+                    ctx.request_repaint();
+                }
+                let args = std::ffi::CString::new(format!(r#"{{"request":{last}}}"#)).unwrap();
+                plugin.step(last + 1, Some((c"cancel", Some(&args))), &[], true)?
+            } else if stop {
+                break;
+            } else if opening.is_some_and(|end| Instant::now() >= end) {
+                return Err(Error::other("plugin open timed out"));
+            } else if let Some(open) = open
+                && !opened
+                && opening.is_none()
+            {
+                opening = Some(Instant::now() + timeout);
+                let args = open.target.as_ref().map(|id| {
+                    std::ffi::CString::new(serde_json::json!({"target":id}).to_string()).unwrap()
+                });
+                plugin.step(1, Some((c"open", args.as_deref())), &[], true)?
+            } else if request != 0 && request != last {
+                last = request;
+                scan = Some(Instant::now() + timeout);
+                plugin.step(last, Some((c"discover", None)), &[], true)?
+            } else if !opened && opening.is_none() && scan.is_none() {
+                plugin.wait(None);
+                continue;
+            } else {
+                command = false;
+                if opened && offset == block.len() {
+                    self.tx.take_into(&mut block);
+                    offset = 0;
+                }
+                plugin.step(
+                    u64::from(opened),
+                    None,
+                    &block[offset..],
+                    !opened || self.held.load(SeqCst),
+                )?
+            };
             if progress.received != 0 {
-                ring();
+                (open.unwrap().ring)();
             }
             if progress.sent != 0 {
                 offset += progress.sent;
                 self.pending.fetch_sub(progress.sent, SeqCst);
             }
-            for (id, event, _) in progress.events {
+            for (id, event, value) in progress.events {
+                if scan.is_some() && id == last && matches!(event.as_str(), "ok" | "error") {
+                    scan = None;
+                    let rows = if event == "ok" { entries(value) } else { None };
+                    *self.list.lock().unwrap() = Some((id, rows));
+                    ctx.request_repaint();
+                    continue;
+                }
                 if id != 1 {
+                    continue;
+                }
+                if opening.is_some() {
+                    if event != "ok" {
+                        return Err(Error::other("plugin rejected open"));
+                    }
+                    opening = None;
+                    self.opened.store(true, SeqCst);
+                    ctx.request_repaint();
+                    command = true;
                     continue;
                 }
                 match event.as_str() {
@@ -177,11 +351,13 @@ impl Buffers {
                     _ => {}
                 }
             }
-            if progress.sent == 0 && progress.received == 0 {
-                plugin.wait(None);
+            if !command && progress.sent == 0 && progress.received == 0 {
+                plugin.wait(opening.into_iter().chain(scan).min());
             }
         }
-        plugin.step(2, Some((c"close", None)), &[], true)?;
+        if self.opened.load(SeqCst) {
+            plugin.step(2, Some((c"close", None)), &[], true)?;
+        }
         Ok(())
     }
 }
@@ -268,7 +444,19 @@ mod tests {
     use std::{fs, path::Path};
 
     #[test]
-    fn only_enabled_fixed_sources_can_start() {
+    fn discovery_rejects_bad_rows() {
+        for rows in [
+            serde_json::json!([{"id":"a","name":"A"},{"id":"a","name":"B"}]),
+            serde_json::json!([{"id":" ","name":"A"}]),
+            serde_json::json!([{"id":"a","name":""}]),
+            serde_json::json!([{"name":"A"}]),
+        ] {
+            assert!(entries(serde_json::json!({"targets":rows})).is_none());
+        }
+    }
+
+    #[test]
+    fn unsupported_setup_and_missing_libraries_fail() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("plugin.json");
         let mut settings = Settings::default();
@@ -280,14 +468,14 @@ mod tests {
         assert!(targets(&settings)[0].manifest.is_err());
         let mut m: serde_json::Value =
             serde_json::from_str(include_str!("../plugins/echo/plugin.json")).unwrap();
-        m["types"][0]["capabilities"] = serde_json::json!(["discover"]);
+        m["types"][0]["capabilities"] = serde_json::json!(["prepare"]);
         fs::write(&path, m.to_string()).unwrap();
         assert!(targets(&settings)[0].manifest.is_err());
         fs::copy("plugins/echo/plugin.json", path).unwrap();
-        let target = targets(&settings).pop().unwrap();
+        let mut target = targets(&settings).pop().unwrap();
         assert_eq!(target.name("ru"), "Эхо");
         let session = target
-            .start(8, Arc::new(|| {}), egui::Context::default())
+            .start(None, 8, Arc::new(|| {}), egui::Context::default())
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {

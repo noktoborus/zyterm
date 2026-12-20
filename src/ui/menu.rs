@@ -83,9 +83,25 @@ pub fn draw(app: &mut App, context: &egui::Context) {
         return;
     }
     if let Some(kind) = id.strip_prefix("plugin:") {
-        if let Some(target) = app.plugins.iter().find(|t| t.kind == kind) {
-            let shown = target.name(app.settings.locale.code()).to_owned();
-            let outcome = app.session.connect_plugin(target, shown, context.clone());
+        let (kind, key) = kind
+            .split_once(':')
+            .map_or((kind, None), |(k, id)| (k, Some(id)));
+        if let Some(target) = app.plugins.iter_mut().find(|t| t.kind == kind) {
+            let shown = if let Some(id) = key {
+                let Some(row) = target
+                    .rows
+                    .as_ref()
+                    .and_then(|rows| rows.iter().find(|r| r.id == id))
+                else {
+                    return;
+                };
+                row.name.clone()
+            } else {
+                target.name(app.settings.locale.code()).to_owned()
+            };
+            let outcome = app
+                .session
+                .connect_plugin(target, key, shown, context.clone());
             app.report(outcome);
         }
         return;

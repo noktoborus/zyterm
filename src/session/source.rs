@@ -74,15 +74,14 @@ impl Session {
     /// Connect a trusted fixed source through the same line as the screen and scripts.
     pub fn connect_plugin(
         &mut self,
-        target: &crate::plugins::Target,
+        target: &mut crate::plugins::Target,
+        id: Option<&str>,
         shown: String,
         ctx: egui::Context,
     ) -> Result<()> {
-        let session = Arc::new(
-            target
-                .start(self.read_buffer.unwrap_or(0), self.link.notify(), ctx)
-                .map_err(|source| AppError::Plugin { source })?,
-        );
+        let session = target
+            .start(id, self.read_buffer.unwrap_or(0), self.link.notify(), ctx)
+            .map_err(|source| AppError::Plugin { source })?;
         self.opening_plugin = Some((session, shown));
         Ok(())
     }

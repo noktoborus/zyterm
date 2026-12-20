@@ -38,11 +38,33 @@ An unreadable manifest leaves the type ID in the list. Selecting it
 reports the error. No plugin is enabled by default. Remove the entry
 and restart to disable it. Restart after replacing a library.
 
-Selection starts a worker. It loads the library beside the manifest
+Selecting a fixed source starts a worker. It loads the library beside the manifest
 and sends open. The old session stays active until the response is ok.
 A second open of a busy type fails. The window uses the untrusted OSC
 settings for plugin output. The host keeps the module loaded across
 connections. Each connection gets fresh plugin state and buffers.
+
+## Finding targets
+
+Set the type's capabilities to `["discover"]` and leave both field lists
+empty. Opening the source menu loads enabled discovery libraries. Each
+type has its own worker. It receives one discover request at a time.
+Reply with ok and the request ID. For example, return this object.
+
+```json
+{"targets":[{"id":"a:1","name":"Alpha"},{"id":"b","name":"Beta"}]}
+```
+
+IDs must be stable and unique within the type. Both strings must contain
+visible text. The menu keeps the selection by ID across refreshes.
+Selection sends open with `{"target":"a:1"}` to the same worker.
+The worker can still receive discover while the session is active.
+
+Closing the list cancels a pending scan. For request 3 the worker gets
+cancel with `{"request":3}`. The host ignores late replies and stops
+unused workers. After a discovery error, reopen the list to retry.
+
+## Terminal data
 
 The screen and a script share the same line. Its active owner takes
 the RX buffer. The worker keeps the unsent TX suffix across steps.

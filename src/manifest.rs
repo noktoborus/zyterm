@@ -147,21 +147,27 @@ impl Manifest {
         Ok(m)
     }
 
-    /// Localized name of a fixed source with no discovery or setup requirements.
-    pub fn fixed_name(&self, kind: &str, locale: &str) -> io::Result<&str> {
+    /// Localized source name and whether the window must request targets.
+    pub fn source(&self, kind: &str, locale: &str) -> io::Result<(&str, bool)> {
         let t = self
             .types
             .iter()
             .find(|t| t.id == kind)
             .ok_or_else(|| invalid("unknown source type"))?;
-        if !t.capabilities.is_empty() || !t.general.is_empty() || !t.profile.is_empty() {
+        if t.capabilities.iter().any(|c| c != "discover")
+            || !t.general.is_empty()
+            || !t.profile.is_empty()
+        {
             return Err(invalid("source requires unsupported setup"));
         }
-        Ok(if locale == "ru" {
-            &t.name.ru
-        } else {
-            &t.name.en
-        })
+        Ok((
+            if locale == "ru" {
+                &t.name.ru
+            } else {
+                &t.name.en
+            },
+            !t.capabilities.is_empty(),
+        ))
     }
 
     /// Print source types and available fields without exposing saved values.

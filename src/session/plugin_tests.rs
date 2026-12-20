@@ -78,7 +78,7 @@ fn echo_from_menu_through_script_and_terminal() {
     drop(session.leave());
     let app = w.harness.state_mut();
     app.session
-        .connect_plugin(&app.plugins[0], name, egui::Context::default())
+        .connect_plugin(&mut app.plugins[0], None, name, egui::Context::default())
         .unwrap();
     w.step_until("reopened", |w| {
         w.harness.state().session.state() == super::ConnectionState::Connected
@@ -86,4 +86,59 @@ fn echo_from_menu_through_script_and_terminal() {
     let session = &mut w.harness.state_mut().session;
     session.disconnect();
     assert!(!session.has_source());
+}
+
+#[test]
+fn discovery_preserves_selection_and_cancels_on_close() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugin.json");
+    let mut m: serde_json::Value =
+        serde_json::from_str(include_str!("../../plugins/echo/plugin.json")).unwrap();
+    m["types"][0]["capabilities"] = serde_json::json!(["discover"]);
+    std::fs::write(&path, m.to_string()).unwrap();
+    build_plugin::compile(
+        Path::new("tests/data/worker.rs"),
+        &dir.path().join(libloading::library_filename("echo")),
+    );
+    let mut w = window();
+    let app = w.harness.state_mut();
+    app.settings.plugins.insert("echo".into(), path);
+    app.plugins = crate::plugins::targets(&app.settings);
+    app.open_source_menu();
+    w.step_until("both targets", |w| w.shows("Alpha") && w.shows("Beta"));
+    let app = w.harness.state_mut();
+    app.menu
+        .open_at(crate::ui::connect::items(app), "plugin:echo:a:1")
+        .unwrap();
+    app.plugins[0].refresh(&egui::Context::default());
+    w.step_until("reordered targets", |w| {
+        w.harness.state().plugins[0]
+            .rows
+            .as_ref()
+            .unwrap()
+            .first()
+            .is_some_and(|r| r.id == "b")
+    });
+    w.harness.key_press(egui::Key::Enter);
+    w.step_until("Alpha connected", |w| {
+        w.harness
+            .state()
+            .session
+            .source_shown()
+            .is_some_and(|name| name == "Alpha")
+    });
+    let app = w.harness.state_mut();
+    let script = app
+        .session
+        .link
+        .run(true, std::sync::Arc::new(|_, _| false), None);
+    app.open_source_menu();
+    w.step_until("active scan", |_| script.waiting() == 1);
+    w.harness.key_press(egui::Key::Escape);
+    w.step_until("closed", |w| !w.harness.state().menu.is_open());
+    w.harness.state_mut().open_source_menu();
+    w.step_until("fresh results after cancellation", |w| {
+        w.shows("Beta") && w.harness.state().session.source_shown() == Some("Alpha")
+    });
+    script.close();
 }

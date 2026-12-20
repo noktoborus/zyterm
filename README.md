@@ -55,7 +55,8 @@ The loss and the return of a device are each a desktop notification.
 
 Enable a trusted Rust source in settings.yaml and choose it in the
 source menu. A plugin runs inside ZYTerm with the same access to files
-and memory. See [opening a fixed source](docs/plugins.md#opening-a-fixed-source).
+and memory. See [opening a fixed source](docs/plugins.md#opening-a-fixed-source)
+and [finding targets](docs/plugins.md#finding-targets).
 
 ### A container
 
