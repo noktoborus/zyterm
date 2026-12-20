@@ -1,6 +1,7 @@
 # Bluetooth console
 
-Implement Bluetooth LE first. Add Bluetooth Classic later.
+Possible implementation only. Both transports are deferred.
+If work resumes, consider LE before Classic.
 
 Leave pairing, PIN entry, confirmation and key storage to the OS.
 If access requires pairing, tell the user to pair in the OS and retry.
@@ -80,3 +81,64 @@ Choose how to wait for each Bluetooth API separately from network I/O.
 Check whether the platform offers async reads, writes and cancellation.
 Keep blocking calls on their own workers. Compare latency, CPU time and
 shutdown under pressure before moving a worker to Tokio.
+
+## Possible manifest and preparation flow
+
+Example fragment of a Bluetooth type in the manifest.
+
+```json
+{
+  "id": "ble",
+  "general": [
+    {"key":"probe_devices","type":"target_set","default":[],
+     "label":{"en":"Allow automatic UART checks","ru":"Разрешить автоматическую проверку UART"}}
+  ],
+  "profile": [
+    {"key":"service","type":"choice","choices_from":"prepare",
+     "label":{"en":"UART service","ru":"Сервис UART"}}
+  ]
+}
+```
+
+
+### Bluetooth LE example
+
+Use the same flow for a graphical host and a scripted test.
+
+1. `discover` lists stable device IDs and labels. A scan alone grants no
+   connection permission. An approved automatic probe can update the list
+   only. Skip the active device and release unused probe connections.
+2. On selection, `prepare` connects and discovers GATT services. Report
+   a pairing requirement to ZYTerm. Leave pairing to the OS.
+3. Reuse a valid saved service. If several match or a saved choice vanished,
+   emit a `form` event tied to the preparation ID. For a custom service,
+   offer only valid write and notify characteristics within that service.
+   Allow one characteristic to serve both roles. Never probe by writing.
+4. Send `answer` with the original request reference and selected IDs.
+   Validate the reply against the live choices. A form is an intermediate
+   event. Finish preparation once with a local handle or an error.
+5. On confirmation, `open` reuses that handle and subscribes. Save stable
+   identifiers only. On cancel, drop the connection and any late result.
+   Keep the old session during selection. Never switch to Classic on failure.
+6. Report a notification gap as an event with a notification count.
+   Leave the byte count unknown. Keep receiving subsequent data.
+
+Example control values for a service choice. The operation and request
+ID are step fields. The objects below are the JSON payloads only.
+
+```json
+{
+  "prepare": {"target":"dev-7"},
+  "form": {"target":"dev-7","fields":[{"key":"service","choices":[
+    {"id":"6e400001-b5a3-f393-e0a9-e50e24dcca9e","label":"Nordic UART"},
+    {"id":"0000ffe0-0000-1000-8000-00805f9b34fb","label":"HM-10"}
+  ]}]},
+  "answer": {"request":17,"values":{"service":"0000ffe0-0000-1000-8000-00805f9b34fb"}},
+  "open": {"prepared":"p-7"}
+}
+```
+
+
+- Use a fake BLE source for an empty allowlist, revoked permission, two
+  devices with the same name, missing services, custom characteristics,
+  a cancelled form, late discovery, pairing errors and a notification gap.

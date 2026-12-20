@@ -26,14 +26,14 @@ controls. Check the runner with several events per request.
 Check real engines, serial hardware and installed builds on both platforms.
 Use egui_kittest for terminal UI tests.
 Use the [early timing study](plugins/echo.md) as a baseline only.
-See [Bluetooth](bluetooth.md) and [profiles](profiles.md).
+See [profiles](profiles.md).
 
 ## Layout
 
 Keep each source plugin in its own subproject under `plugins/<name>/`.
 Keep its library, source-specific code and tests there. Use Rust for test sources too.
 
-Use `plugins/serial`, `plugins/containers` and `plugins/bluetooth`.
+Use `plugins/serial` and `plugins/containers`.
 Follow the console layout for the Rust library and the release checks.
 
 ## Sources and capabilities
@@ -45,7 +45,6 @@ Keep the following operations available for each source.
 | Serial | List ports, reopen the same path on loss, set line parameters, RTS, DTR and BREAK, report modem signals and driver queues. |
 | Local console | Start a program with its arguments and environment, resize the PTY, report exit status and stop the process on close. |
 | Docker and Podman | Discover each engine independently, start exec once, resize and report exit status. Closing the stream leaves the process with the engine. |
-| [Bluetooth LE and Classic](bluetooth.md) | Discover devices and services. Implement LE first. |
 
 Keep existing source IDs so saved profiles, history and script settings
 still work. Test HOLD, pending writes, final output and shutdown on
@@ -62,7 +61,7 @@ plugin is missing. Load a third-party library only after the user enables it.
 
 Each ZYTerm instance owns at most one active plugin instance per source
 type. Docker and Podman can share a library with separate instances.
-The same applies to Bluetooth LE and Classic. Enable types independently.
+Enable types independently.
 
 - Preserve startup order of `--console`, then the default source, then
   the list. A direct open starts only the requested type. If disabled
@@ -158,7 +157,7 @@ failed transfer separately from a clean end.
    Check a second menu open and two independent windows on real engines.
 4. Check physical modem signals, discard, reconnect,
    script handover and saved profiles. Test installed builds on
-   Linux and Windows. Implement Bluetooth LE before Classic.
+   Linux and Windows.
 5. Remove driver types from settings and UI before dropping host dependencies.
 
 ## Settings
@@ -185,8 +184,6 @@ An empty general section needs no settings page.
 | Serial | Baud rate list, default line settings, modem polling interval | Port path, speed, data bits, parity, stop bits, flow control, RTS and DTR modes, clear queues on open, HUP where supported | Change line settings, toggle manual lines, BREAK, discard TX, show signal and queue changes |
 | Console | Use platform shell when program is empty | Existing console ID, program, ordered arguments, working directory, environment overrides and variable definitions | Ask for missing variables, start, resize, report exit |
 | Docker and Podman | Use existing local engine discovery per type | Engine identity, container ID, command and ordered arguments | List running targets, confirm command, resize and report exit |
-| Bluetooth LE | Devices approved for automatic UART probes, initially empty | Device ID, UART service UUID, write and notify UUIDs for custom services | Scan, prepare, choose service and characteristics, report loss |
-| Bluetooth Classic | No extra fields initially | Device ID and selected SPP service identity | Discover SDP services and resolve the RFCOMM channel on connect |
 
 Keep profile names, last successful use and terminal trust policy in
 ZYTerm. Do not send history to plugins. Do not infer consent from a
@@ -201,22 +198,6 @@ help, required flag, default and constraints. Use choice IDs independent
 of display text. Add live choices to the existing static fields. Filter fields by platform and capabilities.
 Use the same field descriptions for forms. Always give controls accessible
 names. Keep UI layout and widgets in the host.
-
-Example fragment of a Bluetooth type in the manifest.
-
-```json
-{
-  "id": "ble",
-  "general": [
-    {"key":"probe_devices","type":"target_set","default":[],
-     "label":{"en":"Allow automatic UART checks","ru":"Разрешить автоматическую проверку UART"}}
-  ],
-  "profile": [
-    {"key":"service","type":"choice","choices_from":"prepare",
-     "label":{"en":"UART service","ru":"Сервис UART"}}
-  ]
-}
-```
 
 ### Applying settings
 
@@ -258,44 +239,6 @@ Switch only after confirmation. If preparation needs a busy exclusive
 device, report the conflict before disconnecting. A cancelled operation
 must release its resources even if it completes late.
 
-### Bluetooth LE example
-
-Follow [Bluetooth](bluetooth.md) for service matching and device tests.
-Use the same flow for a graphical host and a scripted test.
-
-1. `discover` lists stable device IDs and labels. A scan alone grants no
-   connection permission. An approved automatic probe can update the list
-   only. Skip the active device and release unused probe connections.
-2. On selection, `prepare` connects and discovers GATT services. Report
-   a pairing requirement to ZYTerm. Leave pairing to the OS.
-3. Reuse a valid saved service. If several match or a saved choice vanished,
-   emit a `form` event tied to the preparation ID. For a custom service,
-   offer only valid write and notify characteristics within that service.
-   Allow one characteristic to serve both roles. Never probe by writing.
-4. Send `answer` with the original request reference and selected IDs.
-   Validate the reply against the live choices. A form is an intermediate
-   event. Finish preparation once with a local handle or an error.
-5. On confirmation, `open` reuses that handle and subscribes. Save stable
-   identifiers only. On cancel, drop the connection and any late result.
-   Keep the old session during selection. Never switch to Classic on failure.
-6. Report a notification gap as an event with a notification count.
-   Leave the byte count unknown. Keep receiving subsequent data.
-
-Example control values for a service choice. The operation and request
-ID are step fields. The objects below are the JSON payloads only.
-
-```json
-{
-  "prepare": {"target":"dev-7"},
-  "form": {"target":"dev-7","fields":[{"key":"service","choices":[
-    {"id":"6e400001-b5a3-f393-e0a9-e50e24dcca9e","label":"Nordic UART"},
-    {"id":"0000ffe0-0000-1000-8000-00805f9b34fb","label":"HM-10"}
-  ]}]},
-  "answer": {"request":17,"values":{"service":"0000ffe0-0000-1000-8000-00805f9b34fb"}},
-  "open": {"prepared":"p-7"}
-}
-```
-
 ## Standalone plugin tests
 
 Extend the [existing runner](closed/plugin-runner.md) and keep the
@@ -307,12 +250,8 @@ and explicit targets for device tests. Run the suite on Windows.
 
 - Test no polling at idle, stale completions, full buffers, discard and
   stop during I/O. Check final output, cancellation and independent instances.
-- Use a fake BLE source for an empty allowlist, revoked permission, two
-  devices with the same name, missing services, custom characteristics,
-  a cancelled form, late discovery, pairing errors and a notification gap.
 - Round-trip two profiles with identical field keys. Check absent plugins,
   failed opens, unchanged history on cancel and no secret in test logs.
   Check Docker and Podman independently with the same container name.
 - Use window tests for translated labels, accessible names, validation,
-  focus, cancel and selection. Keep [real engine](container-exec.md) and
-  [Bluetooth](bluetooth.md) checks separate from the fixtures.
+  focus, cancel and selection. Keep [real engine](container-exec.md) checks separate from the fixtures.

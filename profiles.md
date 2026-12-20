@@ -17,7 +17,7 @@ Keep the target ID separate so two profiles can use one target.
   Do not repeat an uncertain start. Keep sensitive commands temporary.
 - Update last use after a successful open. Sort recent profiles by that
   value. Scans, probes, failed opens and cancelled forms leave it unchanged.
-- For Bluetooth, store the transport, device and service identity. Keep
+- If Bluetooth is added, store the transport, device and service identity. Keep
   permission for automatic probes separate from connection history.
 - Keep answer keys local to the type, profile, target and field. A change
   of target must not fill a form with answers from the previous target.
