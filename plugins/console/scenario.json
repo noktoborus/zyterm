@@ -1,0 +1,10 @@
+{
+  "source": "console",
+  "steps": [
+    {"command":{"op":"open","args":{"program":"sh","args":["-c","printf %s \"$TEST\"; read line"],"environment":[["TEST","OK"]],"columns":80,"rows":24},"expect":"ok"}},
+    {"limit":1},
+    {"transfer":{"tx":[],"rx":[79,75]}},
+    {"command":{"op":"resize","args":{"columns":100,"rows":30,"cell":[8,16]},"expect":"ok"}},
+    {"command":{"op":"close","expect":"ok"}}
+  ]
+}

@@ -110,6 +110,27 @@ impl Instance {
                 .or_insert((lib, entry))
                 .1
         };
+        Self::bind(entry, kind, rx)
+    }
+
+    /// The packaged application loads the console shipped beside its executable.
+    ///
+    /// # Safety
+    /// The install directory and its console plugin must be trusted.
+    pub unsafe fn console(rx: Arc<ByteSwap>) -> io::Result<Self> {
+        #[cfg(feature = "external-console")]
+        {
+            let path = std::env::current_exe()?
+                .with_file_name("zyterm-plugins")
+                .join("console/plugin.json");
+            let manifest = Manifest::read(&path)?;
+            unsafe { Self::load(&manifest, "console", rx) }
+        }
+        #[cfg(not(feature = "external-console"))]
+        Self::bind(crate::console::step, "console", rx)
+    }
+
+    fn bind(entry: Entry, kind: &str, rx: Arc<ByteSwap>) -> io::Result<Self> {
         let (wake, ready) = sync_channel(1);
         Ok(Self {
             entry,

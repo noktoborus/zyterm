@@ -100,6 +100,9 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+external-console = []
+
 [dependencies]
 libloading.workspace = true
 bollard.workspace = true
@@ -171,4 +174,9 @@ crate-type = ["cdylib"]
 [[example]]
 name = "plugin-worker"
 path = "tests/data/worker.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "zyt_console"
+path = "plugins/console/lib.rs"
 crate-type = ["cdylib"]

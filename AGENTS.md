@@ -39,6 +39,8 @@ RULE binary = the root package `zyterm`
 RULE library_code = crates/* and the native plugin host in src/lib.rs
 RULE plugins.lang = Rust only, including test libraries
 THEN share the binary interface in `plugins/abi.rs` with each cdylib
+RULE plugins.console = `plugins/console`, a cdylib target of the root package
+THEN `external-console` loads it beside the program; plain builds link the same source
 RULE plugins.runner = `src/bin/zyt-plugin-test.rs`, the standalone source tests
 REF  docs/plugins.md
 RULE experiments = experiments/*, a workspace member each, none of them depended on

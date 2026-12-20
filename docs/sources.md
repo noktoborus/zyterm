@@ -90,13 +90,13 @@ stands, once a second (`App::list_sources_again`, `PlateMenu::refill`). The menu
 lists the ports the process may open — `PortInfo::accessible` — and counts the
 rest. What a scan finds is `crates/zyt-serial/README.md`.
 
-`ctrl+shift+o` (`port.choose`) shows the menu and nothing else: choosing is what
-ends a connection, since `connect_serial` and `connect_console` disconnect
-before they open. `port.disconnect` is a menu entry with no key, because it
+`ctrl+shift+o` (`port.choose`) shows the menu. A new console replaces the
+current connection after the program starts. `port.disconnect` is a menu entry with no key, because it
 cannot be taken back.
 
 ## Consoles
 
+The [console plugin](plugins.md#local-console) runs the program.
 A console is its `ConsoleId`. The name is what it is called and may change at
 any time, so the file, what is remembered, the answers, the history, the default
 source and `--console` all point at the identity.

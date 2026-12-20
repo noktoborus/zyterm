@@ -3513,6 +3513,7 @@ impl App {
         let restart = self.console(&id).is_some_and(|console| console.restart);
 
         if restart && code == Some(0) {
+            self.session.disconnect();
             self.restart_console(id);
             return;
         }

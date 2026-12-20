@@ -56,6 +56,7 @@ shared with other applications and taken at one commit (`RULE plate_menu.shared`
 ui thread        draws, reads settings, owns Session: the source, the scripts
 screen           one per window: owns the terminal and tmux, feeds them
 port worker      one per open port: opens, reads, writes, polls modem lines
+plugin worker    serializes native source calls, including the console
 pty read/write   one pair per console
 pty wait         Windows only, one per console: waits for exit and closes ConPTY
 script           one per running Lua script
@@ -100,8 +101,8 @@ window closes ──► on_exit: Session::leave and the jobs ──► the threa
 window off the screen ──► main: exit::finish ──► done, or exit::LIMIT up ──► process::exit
 ```
 
-- Nothing on the way out waits with no limit: no `join` and no wait in a
-  `Drop` that has none.
+- The exit thread joins the plugin worker. The process exit deadline
+  bounds the wait if a plugin stalls.
 - The script goes first, then its line, then the source (`session::Leaving`).
 - Each console and script stops its own programs. This keeps shutdown
   simple and avoids tracking a second list of processes for the window.
@@ -120,7 +121,7 @@ window off the screen ──► main: exit::finish ──► done, or exit::LIMI
 Payload bytes never travel through a channel.
 
 ```
-port/pty thread          ByteSwap (Mutex<Vec<u8>>)        screen thread
+port/plugin worker       ByteSwap (Mutex<Vec<u8>>)        screen thread
   read what fits ──push──►  filled   ──take_into──►  spare ──► Splitter ──► Terminal::feed
                                                                   └──► tmux::Control ──► a terminal per pane
   write_all     ◄─take_into─ outgoing ◄──push───── key input, terminal answers, commands of tmux
@@ -128,6 +129,10 @@ port/pty thread          ByteSwap (Mutex<Vec<u8>>)        screen thread
 screen thread ──page, values──► board (one lock, the page swapped) ──► ui thread
 ui thread     ──ScreenCommand──► channel ──────────────────────────► screen thread
 ```
+
+The console plugin exchanges blocks with the PTY threads through their
+own swapped buffers. It copies a prefix into the host buffer on each step
+and keeps the remainder until the host has room.
 
 The line of the session (`src/line.rs`) has one owner: the screen, or a run
 with `hold_line`. The owner reads `rx` and writes `tx` through its `Lease`; a

@@ -5,6 +5,7 @@ ID = ru.styxheim.zyterm
 
 PREFIX ?= /usr/local
 BINDIR = $(DESTDIR)$(PREFIX)/bin
+CONSOLEDIR = $(BINDIR)/zyterm-plugins/console
 APPDIR = $(DESTDIR)$(PREFIX)/share/applications
 ICONDIR = $(DESTDIR)$(PREFIX)/share/icons/hicolor
 # Where a file manager is told that this program opens a folder. KDE reads an
@@ -41,12 +42,12 @@ version:
 	tools/version.sh $(VERSION)
 
 build:
-	cargo build --release
+	cargo build --release --features external-console --bins --example zyt_console
 	cargo build --release -p zyt-script
 
 build-pgo:
 	cargo pgo test -- --workspace --no-fail-fast || true
-	cargo pgo optimize build -- --bin zyterm
+	cargo pgo optimize build -- --features external-console --bin zyterm --example zyt_console
 	cargo pgo optimize build -- -p zyt-script --bin zyt-script
 
 # One body, two sources. `install` takes what `build` left in target/release
@@ -61,6 +62,8 @@ install-pgo: WANT = build-pgo
 
 install install-pgo:
 	@test -x $(FROM)/zyterm || { echo "run 'make $(WANT)' first: the binaries are taken from $(FROM)"; exit 1; }
+	sudo install -Dm755 $(FROM)/examples/libzyt_console.so $(CONSOLEDIR)/libzyt_console.so
+	sudo install -Dm644 plugins/console/plugin.json $(CONSOLEDIR)/plugin.json
 	sudo install -Dm755 $(FROM)/zyterm $(BINDIR)/zyterm
 	sudo install -Dm755 $(FROM)/zyt-script $(BINDIR)/zyt-script
 	sudo install -Dm644 assets/$(ID).desktop $(APPDIR)/$(ID).desktop
@@ -75,6 +78,8 @@ install install-pgo:
 	sudo update-desktop-database $(APPDIR) 2>/dev/null || true
 
 uninstall:
+	sudo rm -f $(CONSOLEDIR)/libzyt_console.so $(CONSOLEDIR)/plugin.json
+	sudo rmdir --ignore-fail-on-non-empty $(CONSOLEDIR) $(BINDIR)/zyterm-plugins 2>/dev/null || true
 	sudo rm -f $(BINDIR)/zyterm
 	sudo rm -f $(BINDIR)/zyt-script
 	sudo rm -f $(APPDIR)/$(ID).desktop

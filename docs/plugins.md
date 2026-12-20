@@ -35,7 +35,7 @@ plugins:
 The window reads only listed manifests at startup. Each type with an
 empty capability list and no settings fields has one fixed target.
 An unreadable manifest leaves the type ID in the list. Selecting it
-reports the error. No plugin is enabled by default. Remove the entry
+reports the error. Third-party plugins are off by default. Remove the entry
 and restart to disable it. Restart after replacing a library.
 
 Selecting a fixed source starts a worker. It loads the library beside the manifest
@@ -43,6 +43,33 @@ and sends open. The old session stays active until the response is ok.
 A second open of a busy type fails. The window uses the untrusted OSC
 settings for plugin output. The host keeps the module loaded across
 connections. Each connection gets fresh plugin state and buffers.
+
+## Local console
+
+The console plugin in `plugins/console` runs the local shell and SSH
+profiles. The application supplies the expanded command, arguments,
+ordered environment pairs, columns, rows and cell size in pixels.
+Profiles stay in the [console files](sources.md#consoles).
+
+A plain Cargo build links the same Rust entry into the program. The
+`external-console` feature loads `zyterm-plugins/console/plugin.json`
+beside the executable and the library next to that manifest. Keep this
+directory under the same access controls as the program. The packaged
+build reports a missing plugin when a console starts.
+
+Test the separate library on Linux from the project root.
+
+```sh
+cargo build --example zyt_console --bin zyt-plugin-test
+dir=$(mktemp -d)
+cp plugins/console/plugin.json target/debug/examples/libzyt_console.so "$dir/"
+target/debug/zyt-plugin-test run "$dir/plugin.json" plugins/console/scenario.json
+```
+
+The example shows the arguments for open and resize. The plugin reports
+rx_end with the open ID and a code after sending the final bytes.
+The code is null when the process status is unknown. A close stops the
+child and joins the PTY workers. Stop also releases an open session.
 
 ## Finding targets
 

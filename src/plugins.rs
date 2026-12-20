@@ -3,7 +3,9 @@
 use crate::config::Settings;
 use crate::screen::Wire;
 use crate::session::ConnectionState;
+use std::ffi::CString;
 use std::io::{self, Error};
+use std::sync::mpsc;
 use std::sync::{
     Arc, Mutex, OnceLock, Weak,
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst},
@@ -198,27 +200,21 @@ impl Target {
             .cloned()
             .map_err(|e| Error::new(e.kind(), e.to_string()))?;
         let kind = self.kind.clone();
-        let data = Arc::new(Buffers {
-            rx: ByteSwap::with_capacity(8192),
-            tx: ByteSwap::with_capacity(8192),
-            ..Default::default()
-        });
-
-        let io = data.clone();
         let busy = self.busy.clone();
         if busy.swap(true, SeqCst) {
             return Err(Error::other("plugin already active"));
         }
         let active = Active(busy);
-        let worker = std::thread::Builder::new()
-            .name(format!("plugin-{kind}"))
-            .spawn(move || {
-                let result = io.run(&manifest, &kind, &ctx);
-                drop(active);
-                *io.result.lock().unwrap() = Some(result);
-                ctx.request_repaint();
-            })?;
-        Ok(Arc::new(Connection(data, Mutex::new(Some(worker)))))
+        let repaint = ctx.clone();
+        Connection::spawn(
+            format!("plugin-{kind}"),
+            move |io| {
+                let _active = active;
+                let plugin = unsafe { Instance::load(&manifest, &kind, io.rx.clone())? };
+                io.run(plugin, &|| ctx.request_repaint(), None)
+            },
+            move || repaint.request_repaint(),
+        )
     }
 }
 
@@ -237,6 +233,8 @@ struct Open {
 #[derive(Default)]
 struct Buffers {
     open: OnceLock<Open>,
+    exit: Mutex<Option<i32>>,
+    resize: OnceLock<mpsc::Sender<Resize>>,
     /// Open and close use 1 and 2. Each scan reserves the next ID for cancel.
     next: AtomicU64,
     request: AtomicU64,
@@ -258,8 +256,12 @@ impl Buffers {
         }
     }
 
-    fn run(&self, manifest: &Manifest, kind: &str, ctx: &egui::Context) -> io::Result<()> {
-        let mut plugin = unsafe { Instance::load(manifest, kind, self.rx.clone())? };
+    fn run(
+        &self,
+        mut plugin: Instance,
+        repaint: &dyn Fn(),
+        sizes: Option<mpsc::Receiver<Resize>>,
+    ) -> io::Result<()> {
         self.wake.set(plugin.waker()).unwrap();
         let mut block = Vec::new();
         let mut offset = 0;
@@ -280,12 +282,25 @@ impl Buffers {
                 scan = None;
                 if request == last {
                     *self.list.lock().unwrap() = Some((last, None));
-                    ctx.request_repaint();
+                    repaint();
                 }
-                let args = std::ffi::CString::new(format!(r#"{{"request":{last}}}"#)).unwrap();
+                let args = CString::new(format!(r#"{{"request":{last}}}"#)).unwrap();
                 plugin.step(last + 1, Some((c"cancel", Some(&args))), &[], true)?
             } else if stop {
                 break;
+            } else if let Some(sizes) = &sizes
+                && let Ok(size) = sizes.try_recv()
+            {
+                let result = plugin.step(3, Some((c"resize", Some(&size.args))), &[], true)?;
+                if let Some(reply) = size.reply {
+                    let _ = reply.send(
+                        result
+                            .events
+                            .iter()
+                            .any(|(id, event, _)| *id == 3 && event == "ok"),
+                    );
+                }
+                result
             } else if opening.is_some_and(|end| Instant::now() >= end) {
                 return Err(Error::other("plugin open timed out"));
             } else if let Some(open) = open
@@ -293,9 +308,10 @@ impl Buffers {
                 && opening.is_none()
             {
                 opening = Some(Instant::now() + timeout);
-                let args = open.target.as_ref().map(|id| {
-                    std::ffi::CString::new(serde_json::json!({"target":id}).to_string()).unwrap()
-                });
+                let args = open
+                    .target
+                    .as_ref()
+                    .map(|id| CString::new(serde_json::json!({"target":id}).to_string()).unwrap());
                 plugin.step(1, Some((c"open", args.as_deref())), &[], true)?
             } else if request != 0 && request != last {
                 last = request;
@@ -329,7 +345,7 @@ impl Buffers {
                     scan = None;
                     let rows = if event == "ok" { entries(value) } else { None };
                     *self.list.lock().unwrap() = Some((id, rows));
-                    ctx.request_repaint();
+                    repaint();
                     continue;
                 }
                 if id != 1 {
@@ -341,12 +357,18 @@ impl Buffers {
                     }
                     opening = None;
                     self.opened.store(true, SeqCst);
-                    ctx.request_repaint();
+                    repaint();
                     command = true;
                     continue;
                 }
                 match event.as_str() {
-                    "rx_end" => return Ok(()),
+                    "rx_end" => {
+                        *self.exit.lock().unwrap() = value
+                            .get("code")
+                            .and_then(|code| code.as_i64())
+                            .and_then(|code| i32::try_from(code).ok());
+                        return Ok(());
+                    }
                     "error" => return Err(Error::other("plugin transfer failed")),
                     _ => {}
                 }
@@ -362,10 +384,114 @@ impl Buffers {
     }
 }
 
+struct Resize {
+    args: CString,
+    reply: Option<mpsc::Sender<bool>>,
+}
+
 /// The line holds this handle until the screen and script detach.
 pub struct Connection(Arc<Buffers>, Mutex<Option<std::thread::JoinHandle<()>>>);
 
 impl Connection {
+    fn spawn(
+        name: String,
+        run: impl FnOnce(&Buffers) -> io::Result<()> + Send + 'static,
+        ended: impl FnOnce() + Send + 'static,
+    ) -> io::Result<Arc<Self>> {
+        let data = Arc::new(Buffers {
+            rx: ByteSwap::with_capacity(8192),
+            tx: ByteSwap::with_capacity(8192),
+            ..Default::default()
+        });
+        let io = data.clone();
+        let worker = std::thread::Builder::new().name(name).spawn(move || {
+            let result = run(&io);
+            *io.result.lock().unwrap() = Some(result);
+            ended();
+        })?;
+        Ok(Arc::new(Self(data, Mutex::new(Some(worker)))))
+    }
+
+    /// The console reports spawn errors before the session takes the line.
+    pub fn console(
+        args: serde_json::Value,
+        limit: usize,
+        ring: Arc<dyn Fn() + Send + Sync>,
+    ) -> crate::error::Result<Arc<Self>> {
+        use crate::error::AppError;
+        let (ready, opened) = mpsc::channel();
+        let (resize, sizes) = mpsc::channel();
+        let ended = ring.clone();
+        let connection = Self::spawn(
+            "plugin-console".into(),
+            move |io| {
+                io.rx.set_size(limit);
+                let mut plugin = unsafe { Instance::console(io.rx.clone())? };
+                let args = CString::new(args.to_string())?;
+                let result = plugin.step(1, Some((c"open", Some(&args))), &[], true)?;
+                match result.events.as_slice() {
+                    [(1, event, _)] if event == "ok" => {}
+                    [(1, event, data)] if event == "error" => {
+                        let key = match data.get("code").and_then(|c| c.as_str()) {
+                            Some("spawn") => "error.pty.spawn",
+                            Some("open") => "error.pty.open",
+                            _ => "error.pty.ended",
+                        };
+                        let _ = ready.send(Err(AppError::Pty { key }));
+                        return Ok(());
+                    }
+                    _ => return Err(Error::other("invalid console open response")),
+                }
+                io.open.set(Open { ring, target: None }).ok().unwrap();
+                io.opened.store(true, SeqCst);
+                if ready.send(Ok(())).is_err() {
+                    return Ok(());
+                }
+                io.run(plugin, &|| {}, Some(sizes))
+            },
+            move || ended(),
+        )
+        .map_err(|source| AppError::Plugin { source })?;
+        connection.0.resize.set(resize).unwrap();
+        opened
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|e| AppError::Plugin {
+                source: Error::other(e),
+            })??;
+        Ok(connection)
+    }
+
+    /// Queue a window resize without waiting for the worker.
+    pub fn resize(
+        &self,
+        columns: u16,
+        rows: u16,
+        cell: (u16, u16),
+        reply: Option<mpsc::Sender<bool>>,
+    ) -> io::Result<()> {
+        let args = CString::new(
+            serde_json::json!({"columns":columns,"rows":rows,"cell":cell}).to_string(),
+        )?;
+        let sizes = self
+            .0
+            .resize
+            .get()
+            .ok_or_else(|| Error::other("resize unsupported"))?;
+        sizes.send(Resize { args, reply }).map_err(Error::other)?;
+        self.0.notify();
+        Ok(())
+    }
+
+    /// Keep the session until the screen or script takes the final bytes.
+    pub fn is_running(&self) -> bool {
+        self.0.result.lock().unwrap().is_none() || self.waiting() != 0
+    }
+
+    /// Child status reported with the end of the stream.
+    pub fn exit_code(&self) -> Option<i32> {
+        *self.0.exit.lock().unwrap()
+    }
+
     /// Wait only on the exit thread, under the window exit deadline.
     pub fn shutdown(&self) {
         self.stop();

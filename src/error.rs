@@ -6,7 +6,6 @@
 
 use zyt_config::ConfigError;
 use zyt_keymux::KeymapError;
-use zyt_pty::PtyError;
 use zyt_script::ScriptError;
 use zyt_serial::PortError;
 
@@ -46,9 +45,8 @@ pub enum AppError {
     /// A local console operation failed.
     #[error("local console error")]
     Pty {
-        /// Underlying error.
-        #[source]
-        source: PtyError,
+        /// Localized console failure.
+        key: &'static str,
     },
 
     /// A configuration file operation failed.
@@ -212,12 +210,7 @@ impl AppError {
                 PortError::Driver { .. } | PortError::Io { .. } => "error.port.driver",
                 PortError::WorkerStopped | PortError::WorkerStart { .. } => "error.port.worker",
             },
-            Self::Pty { source } => match source {
-                PtyError::Open { .. } | PtyError::Pipes { .. } => "error.pty.open",
-                PtyError::Spawn { .. } => "error.pty.spawn",
-                PtyError::Resize { .. } => "error.pty.resize",
-                PtyError::ThreadStart { .. } | PtyError::Ended => "error.pty.ended",
-            },
+            Self::Pty { key } => key,
             Self::Config { source } => match source {
                 ConfigError::NoHomeDirectory => "error.config.no_home",
                 ConfigError::CreateDirectory { .. } | ConfigError::Write { .. } => {
@@ -275,12 +268,6 @@ impl AppError {
 impl From<PortError> for AppError {
     fn from(source: PortError) -> Self {
         Self::Port { source }
-    }
-}
-
-impl From<PtyError> for AppError {
-    fn from(source: PtyError) -> Self {
-        Self::Pty { source }
     }
 }
 

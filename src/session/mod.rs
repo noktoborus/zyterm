@@ -13,7 +13,6 @@ use rust_i18n::t;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use zyt_pty::PtySession;
 use zyt_script::{Direction, Line as _, ScriptRun};
 use zyt_serial::{ControlLines, LineHold, LineParams, PortSupervisor};
 use zyt_term::{Terminal, TerminalConfig};
@@ -88,7 +87,7 @@ pub enum Source {
     /// A local console.
     Console {
         /// Session of the console.
-        session: Arc<PtySession>,
+        session: Arc<crate::plugins::Connection>,
         /// The console this is, which is what it is addressed by.
         id: ConsoleId,
         /// Its name with the values it was opened with put in, which is what
@@ -131,7 +130,7 @@ impl Drop for Leaving {
         if let Some(line) = self.line.take() {
             line.close();
         }
-        if let Source::Plugin { session, .. } = &self.source {
+        if let Source::Plugin { session, .. } | Source::Console { session, .. } = &self.source {
             session.shutdown();
         }
         self.source = Source::None;

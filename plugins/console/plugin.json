@@ -1,0 +1,8 @@
+{
+  "id": "console",
+  "abi": 1,
+  "library": "zyt_console",
+  "types": [
+    {"id":"console","name":{"en":"Local console","ru":"Локальная консоль"},"capabilities":["resize","exit"]}
+  ]
+}

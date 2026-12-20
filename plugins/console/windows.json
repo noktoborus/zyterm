@@ -1,0 +1,8 @@
+{
+  "source": "console",
+  "steps": [
+    {"command":{"op":"open","args":{"program":"cmd.exe","args":["/D","/Q","/K"],"columns":80,"rows":24},"expect":"ok"}},
+    {"command":{"op":"resize","args":{"columns":100,"rows":30,"cell":[8,16]},"expect":"ok"}},
+    {"command":{"op":"close","expect":"ok"}}
+  ]
+}

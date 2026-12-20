@@ -142,3 +142,99 @@ fn discovery_preserves_selection_and_cancels_on_close() {
     });
     script.close();
 }
+
+#[test]
+#[cfg(unix)]
+fn console_plugin_keeps_the_last_bytes_and_status() {
+    use crate::plugins::Connection;
+    use crate::screen::Wire;
+    use std::{
+        sync::{Arc, mpsc},
+        time::Duration,
+    };
+    let (wake, events) = mpsc::channel();
+    let args = serde_json::json!({
+        "program":"sh","args":["-c","stty -echo; printf R; read line; stty size; printf '%s' \"$TEST:$line\"; exit 17"],
+        "environment":[["TEST","value"]],"columns":80,"rows":24
+    });
+    let console = Connection::console(
+        args,
+        1,
+        Arc::new(move || {
+            let _ = wake.send(());
+        }),
+    )
+    .unwrap();
+    let mut block = Vec::new();
+    let mut data = Vec::new();
+    let timeout = Duration::from_secs(5);
+    events.recv_timeout(timeout).unwrap();
+    console.read_into(&mut block);
+    assert_eq!(block, b"R");
+    console.hold(true);
+    let (reply, ack) = mpsc::channel();
+    console.resize(98, 32, (8, 16), Some(reply)).unwrap();
+    assert!(ack.recv_timeout(timeout).unwrap());
+    console.write(b"ok\n");
+    assert_eq!(console.waiting(), 0);
+    console.hold(false);
+    while console.is_running() {
+        events.recv_timeout(timeout).unwrap();
+        console.read_into(&mut block);
+        assert!(block.len() <= 1);
+        data.extend_from_slice(&block);
+    }
+    assert_eq!(data, b"32 98\r\nvalue:ok");
+    assert_eq!(console.exit_code(), Some(17));
+    console.shutdown();
+}
+
+#[test]
+#[cfg(unix)]
+fn failed_console_keeps_the_current_source() {
+    let mut w = window();
+    let session = &mut w.harness.state_mut().session;
+    let console = crate::consoles::Console {
+        program: "/no-such-zyterm-program".into(),
+        ..crate::consoles::default_console()
+    };
+    assert_eq!(
+        session.connect_console(&console).unwrap_err().message_key(),
+        "error.pty.spawn"
+    );
+    assert!(session.is_serial());
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn closing_a_held_console_reaps_the_child() {
+    use crate::plugins::Connection;
+    use crate::screen::Wire;
+    use std::{
+        sync::{Arc, mpsc},
+        time::Duration,
+    };
+    let (wake, events) = mpsc::channel();
+    let console = Connection::console(
+        serde_json::json!({
+            "program":"sh","args":["-c","echo $$; exec sleep 60"],"columns":80,"rows":24
+        }),
+        0,
+        Arc::new(move || {
+            let _ = wake.send(());
+        }),
+    )
+    .unwrap();
+    let mut pid = Vec::new();
+    let mut block = Vec::new();
+    while !pid.ends_with(b"\n") {
+        events.recv_timeout(Duration::from_secs(5)).unwrap();
+        console.read_into(&mut block);
+        pid.extend_from_slice(&block);
+    }
+    let child = Path::new("/proc").join(std::str::from_utf8(&pid).unwrap().trim());
+    assert!(child.exists());
+    console.hold(true);
+    console.shutdown();
+    assert!(!child.exists());
+}

@@ -9,7 +9,6 @@ use crate::screen::{ScreenCommand, TmuxCommand};
 use rust_i18n::t;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use zyt_pty::{PtyConfig, PtySession};
 use zyt_serial::{
     ControlLines, LineHold, LineParams, PortEvent, PortId, PortState, PortSupervisor,
     SupervisorConfig,
@@ -159,19 +158,18 @@ impl Session {
 
     /// Starts a local console.
     pub fn connect_console(&mut self, console: &Console) -> Result<()> {
-        self.disconnect();
-        self.reset_terminal()?;
         let (columns, rows) = self.area;
         let (program, args) = console.command()?;
-        let config = PtyConfig {
-            program: Some(program),
-            args,
-            columns: columns as u16,
-            rows: rows as u16,
-            cell: self.cell_size(),
-            environment: console.environment_pairs(),
-        };
-        let session = Arc::new(PtySession::spawn(&config, Some(self.link.notify()))?);
+        let session = crate::plugins::Connection::console(
+            serde_json::json!({
+                "program":program,"args":args,"columns":columns as u16,"rows":rows as u16,
+                "cell":self.cell_size(),"environment":console.environment_pairs(),
+            }),
+            self.read_buffer.unwrap_or(0),
+            self.link.notify(),
+        )?;
+        self.disconnect();
+        self.reset_terminal()?;
         self.link.attach(Some(session.clone()));
         self.send(ScreenCommand::Wire {
             wire: Some(self.link.screen()),
@@ -182,7 +180,6 @@ impl Session {
             id: console.id,
             shown: console.display_name(),
         };
-        self.apply_read_buffer();
         self.note_source();
         Ok(())
     }
@@ -412,8 +409,7 @@ impl Session {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.set_read_hold(held)?,
             Source::Container { session, .. } => session.hold(held),
-            Source::Plugin { session, .. } => session.hold(held),
-            Source::Console { session, .. } => session.set_read_hold(held),
+            Source::Plugin { session, .. } | Source::Console { session, .. } => session.hold(held),
             Source::None => return Err(AppError::NotConnected),
         }
         self.read_hold = held;
@@ -637,7 +633,7 @@ impl Session {
         if let Source::Container { session, .. } = &self.source {
             session.resize(columns as u16, rows as u16)
         } else if let Source::Console { session, .. } = &self.source {
-            let _ = session.resize(columns as u16, rows as u16, self.cell_told);
+            let _ = session.resize(columns as u16, rows as u16, self.cell_told, None);
         }
     }
 
@@ -674,8 +670,9 @@ impl Session {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.status().pending_output,
             Source::Container { session, .. } => session.pending_output(),
-            Source::Plugin { session, .. } => session.pending_output(),
-            Source::Console { session, .. } => session.pending_output(),
+            Source::Plugin { session, .. } | Source::Console { session, .. } => {
+                session.pending_output()
+            }
             Source::None => 0,
         }
     }
@@ -704,8 +701,9 @@ impl Session {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.set_read_buffer(bytes),
             Source::Container { session, .. } => session.limit(bytes),
-            Source::Plugin { session, .. } => session.limit(bytes),
-            Source::Console { session, .. } => session.set_read_buffer(bytes),
+            Source::Plugin { session, .. } | Source::Console { session, .. } => {
+                session.limit(bytes)
+            }
             Source::None => {}
         }
     }
@@ -716,8 +714,7 @@ impl Session {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.read_buffer(),
             Source::Container { session, .. } => session.buffer(),
-            Source::Plugin { session, .. } => session.buffer(),
-            Source::Console { session, .. } => session.read_buffer(),
+            Source::Plugin { session, .. } | Source::Console { session, .. } => session.buffer(),
             Source::None => (0, false),
         }
     }

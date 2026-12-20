@@ -42,21 +42,3 @@ impl Wire for zyt_serial::PortSupervisor {
         self.read_buffer().0
     }
 }
-
-impl Wire for zyt_pty::PtySession {
-    fn read_into(&self, spare: &mut Vec<u8>) {
-        zyt_pty::PtySession::read_into(self, spare);
-    }
-
-    fn write(&self, bytes: &[u8]) {
-        zyt_pty::PtySession::write(self, bytes);
-    }
-
-    fn pending_output(&self) -> usize {
-        zyt_pty::PtySession::pending_output(self)
-    }
-
-    fn waiting(&self) -> usize {
-        self.read_buffer().0
-    }
-}

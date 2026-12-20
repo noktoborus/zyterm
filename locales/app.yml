@@ -1614,9 +1614,6 @@ error.pty.open:
 error.pty.spawn:
   en: Cannot start the shell
   ru: Не удалось запустить оболочку
-error.pty.resize:
-  en: Cannot resize the local console
-  ru: Не удалось изменить размер локальной консоли
 error.pty.ended:
   en: Local console ended
   ru: Локальная консоль завершена

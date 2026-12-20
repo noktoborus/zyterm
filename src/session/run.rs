@@ -271,7 +271,13 @@ impl Session {
         let (console, send, cell) = (session.clone(), self.screen.sender(), self.cell_told);
         let limit = (self.area.0 + self.overflow.0, self.area.1 + self.overflow.1);
         std::sync::Arc::new(move |columns, rows| {
-            if console.resize(columns, rows, cell).is_err() {
+            let (reply, ack) = std::sync::mpsc::channel();
+            if console.resize(columns, rows, cell, Some(reply)).is_err()
+                || !matches!(
+                    ack.recv_timeout(std::time::Duration::from_secs(1)),
+                    Ok(true)
+                )
+            {
                 return false;
             }
             send(ScreenCommand::Resize {

@@ -419,15 +419,16 @@ environment stands in for the key.
 
 | command | what it does |
 | --- | --- |
-| `make build` | the two release binaries, for working on the program |
-| `make pgo` | the same, profile guided, through `cargo-pgo` |
-| `make install` | the *profiled* binaries, the shipped scripts, desktop entry, file manager entries, icons and `osc133-bash.sh` under `/usr/local` |
+| `make build` | release binaries and the [console plugin](docs/plugins.md#local-console) |
+| `make build-pgo` | the same, profile guided, through `cargo-pgo` |
+| `make install` | the binaries and console plugin from `make build`, the shipped scripts, desktop entry, file manager entries, icons and `osc133-bash.sh` under `/usr/local` |
+| `make install-pgo` | install the output of `make build-pgo` |
 | `make uninstall` | takes them back out |
 | `make version VERSION=<x.y.z>` | sets the version of the workspace and refreshes `Cargo.lock` |
 
-`PREFIX` and `DESTDIR` say where. Installing never builds: it takes what
-`make pgo` left and refuses when there is none, so the release path is
-`make pgo && make install`.
+`PREFIX` and `DESTDIR` set the destination. Run the matching build before
+installing. Keep `zyterm-plugins/console` beside the executable when
+moving a packaged installation.
 
 The version is declared once, under `[workspace.package]`, and every path
 dependency that names a crate of this workspace repeats it — ten lines, nine of
@@ -454,7 +455,7 @@ on its own. `docs/desktop.md` is the chapter.
 directory, or in the one the named file stands in.
 
 ```
-make pgo:  instrumented build ──► cargo test, the workload ──► llvm-profdata
+make build-pgo: instrumented build ──► cargo test, the workload ──► llvm-profdata
                                   (allowed to fail)             │
                                   a red test still measured     ▼
                                   something              the binaries again
