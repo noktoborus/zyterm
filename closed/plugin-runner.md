@@ -60,3 +60,11 @@ zyt_source_v1. Running it on Windows remains open.
   recalls answers by plugin, type, target and profile. A cancelled draft
   leaves the line and saved answers alone. The window test reads back
   two profiles after editing one. The masked PIN stays out of settings.
+
+## Live forms and host dependencies
+
+- 2015bff checks ordered events, request IDs and reply bodies across wakes.
+- 68d5abb prepares a target, shows live choices and opens it on the same
+  worker. A window test cancels, retries and confirms the selected service.
+- de90c52 keeps serial and PTY drivers out of the host build. Settings and
+  controls use the shared line model.

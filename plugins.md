@@ -21,8 +21,6 @@ behavior. They cannot isolate a plugin from the host.
 ## Where to resume
 
 All existing sources use [Rust plugins](closed/plugin-runner.md).
-Next add prepare, live choices and cancellation. Reuse the static profile
-controls. Check the runner with several events per request.
 Check real engines, serial hardware and installed builds on both platforms.
 Use egui_kittest for terminal UI tests.
 Use the [early timing study](plugins/echo.md) as a baseline only.
@@ -158,7 +156,6 @@ failed transfer separately from a clean end.
 4. Check physical modem signals, discard, reconnect,
    script handover and saved profiles. Test installed builds on
    Linux and Windows.
-5. Remove driver types from settings and UI before dropping host dependencies.
 
 ## Settings
 
@@ -195,54 +192,24 @@ without an observed need.
 
 Use stable keys, a type, localized English and Russian labels, optional
 help, required flag, default and constraints. Use choice IDs independent
-of display text. Add live choices to the existing static fields. Filter fields by platform and capabilities.
+of display text. Filter fields by platform and capabilities.
 Use the same field descriptions for forms. Always give controls accessible
 names. Keep UI layout and widgets in the host.
 
 ### Applying settings
 
 1. Show invalid manifest keys and collection errors with the plugin and field name.
-2. Validate live replies against the current preparation request.
-   Keep unknown fields on unrelated saves.
-3. Send the needed profile values to prepare. Keep the host store private.
-4. Apply general changes on the next relevant operation. Revoking probe
+2. Apply general changes on the next relevant operation. Revoking probe
    permission cancels pending automatic probes. Use explicit supported
    commands for live changes. Keep the last confirmed state on failure.
    Apply other profile edits on the next open. Never restart silently.
-5. Save confirmed edits through the existing configuration store only
+3. Save confirmed edits through the existing configuration store only
    when changed. Treat sensitive answers as temporary. Exclude answers,
    environment values and raw arguments from diagnostics.
 
 
-## Form requests
-
-A plugin can ask ZYTerm for input through a form. It describes the fields
-and receives the submitted values or a cancellation for that request.
-ZYTerm displays the form. Only ZYTerm decides what to remember, saves
-answers and fills them in on later requests. A plugin cannot read or
-change the answer history, request persistence or save a copy of the
-answers. Use submitted values only for the requested operation.
-
-Tie the form to the request and target. On cancellation, send no values
-and leave saved answers unchanged. Discard pending forms when the instance
-stops. Test cancellation during preparation and late replies.
-
-## Preparing a connection
-
-Discovery lists candidates. An optional preparation step can connect to
-a candidate to find services or choices for the profile. Reuse that
-connection when opening the session. Cancel pending work and release
-unused connections when the user goes back.
-
-Keep the current terminal session while the user chooses a service.
-Switch only after confirmation. If preparation needs a busy exclusive
-device, report the conflict before disconnecting. A cancelled operation
-must release its resources even if it completes late.
-
 ## Standalone plugin tests
 
-Extend the [existing runner](closed/plugin-runner.md) and keep the
-host shared with ZYTerm. Add scripted forms and multiple ordered events.
 Measure CPU, peak memory, HOLD and slow readers. Use temporary profiles
 and explicit targets for device tests. Run the suite on Windows.
 

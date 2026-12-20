@@ -6,7 +6,7 @@
 | --- | --- |
 | [Container exec host checks](container-exec.md) | Host checks pending. |
 | [Glyphs drawn by zyterm, not by a font](drawn-glyphs.md) | Open |
-| [Source plugins](plugins.md) | Static forms and profiles work. Add preparation and live choices next. |
+| [Source plugins](plugins.md) | Check installed builds, real engines, devices and resource use. |
 | [A port that cannot be opened](port-that-cannot-be-opened.md) | Open |
 | [Child processes on window close](process-shutdown.md) | Cleanup chosen. Checks pending. |
 | [Profile settings](profiles.md) | Open |
