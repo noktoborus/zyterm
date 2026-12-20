@@ -26,13 +26,21 @@ Use egui_kittest for terminal UI tests.
 Use the [early timing study](plugins/echo.md) as a baseline only.
 See [profiles](profiles.md).
 
-## Layout
+## Plugin packages and versions
 
-Keep each source plugin in its own subproject under `plugins/<name>/`.
-Keep its library, source-specific code and tests there. Use Rust for test sources too.
-
-Use `plugins/serial` and `plugins/containers`.
-Follow the console layout for the Rust library and the release checks.
+- [ ] Give each plugin its own `plugins/<name>/Cargo.toml`. Build its
+  Rust library as a `cdylib` in the same workspace. Move its dependencies
+  and tests with it. Replace the root package's plugin example targets.
+- [ ] Set the version in each plugin's own `[package]` section. Plugins
+  can release independently of Zyterm and each other. Keep the ABI
+  version separate. A host version bump must leave plugin versions alone.
+- [ ] A `*-driver` used only by its plugin may become an internal Rust
+  module without a separate `Cargo.toml` or version. Check other users
+  first, including the host, transfer tests and `tmux-cc`. Keep a driver
+  crate where callers still need it.
+- [ ] Update build, install and release commands. Check each plugin can
+  build and run its tests by package name. Verify library discovery on
+  Linux and Windows and test independent host and plugin version bumps.
 
 ## Plugin interface update
 
