@@ -34,6 +34,18 @@ Keep its library, source-specific code and tests there. Use Rust for test source
 Use `plugins/serial` and `plugins/containers`.
 Follow the console layout for the Rust library and the release checks.
 
+## Serial controls still in the host
+
+Moving the drivers leaves serial rules in the application. The host
+includes the line model by path. It still saves RTS and DTR modes, sends
+named commands, reads CTS and DSR, and draws signal history.
+
+Decide how the serial plugin can describe controls, status and history
+without teaching the host each signal name. Keep the existing script
+commands and saved settings working. Check manual and automatic modes,
+read-only signals, reconnect and failed commands. Use a test plugin
+with different signal names to check the boundary.
+
 ## Sources and capabilities
 
 Keep the following operations available for each source.
