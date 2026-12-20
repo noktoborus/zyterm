@@ -1,0 +1,28 @@
+{
+  "id": "echo",
+  "abi": 1,
+  "library": "echo",
+  "types": [
+    {
+      "id": "echo",
+      "name": {"en": "Echo", "ru": "Эхо"},
+      "capabilities": ["prepare"],
+      "general": [
+        {
+          "key": "slow",
+          "label": {"en": "Slow", "ru": "Медленно"},
+          "type": "bool",
+          "default": false
+        }
+      ],
+      "profile": [
+        {
+          "key": "service",
+          "label": {"en": "Service", "ru": "Служба"},
+          "type": "choice",
+          "choices_from": "prepare"
+        }
+      ]
+    }
+  ]
+}

@@ -187,3 +187,8 @@ crate-type = ["cdylib"]
 name = "zyt_serial"
 path = "plugins/serial/lib.rs"
 crate-type = ["cdylib"]
+
+[[example]]
+name = "plugin-prepare"
+path = "tests/data/prepare.rs"
+crate-type = ["cdylib"]

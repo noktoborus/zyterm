@@ -21,18 +21,11 @@ impl State {
     }
 }
 
+mod entry;
+
 /// Wake before open returns. Hold the device write until RX or cancellation.
 ///
-/// # Safety
-/// Supply a valid step and call stop before freeing its context.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn zyt_source_v1(s: *mut abi::Step) {
-    let s = unsafe { &mut *s };
-    let op = (!s.op.is_null()).then(|| unsafe { CStr::from_ptr(s.op) }.to_bytes());
-    if s.state.is_null() {
-        s.state = Box::into_raw(Box::<State>::default()).cast();
-    }
-    let state = unsafe { &mut *s.state.cast::<State>() };
+fn step(s: &mut abi::Step, state: &mut State, op: Option<&[u8]>) {
     let reply = |id, name: &CStr| unsafe { (s.event)(s.host, id, name.as_ptr(), c"{}".as_ptr()) };
     match op {
         Some(b"discover") => {
@@ -89,8 +82,6 @@ pub unsafe extern "C" fn zyt_source_v1(s: *mut abi::Step) {
         }
         Some(b"stop") => {
             state.finish();
-            drop(unsafe { Box::from_raw(s.state.cast::<State>()) });
-            s.state = std::ptr::null_mut();
         }
         Some(b"close") => {
             state.finish();

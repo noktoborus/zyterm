@@ -208,8 +208,20 @@ See `plugins/echo/lib.rs` for the whole fixed source.
 ## Scenarios
 
 Each file selects a source and lists steps. See `plugins/echo/scenario.json`.
-A command expects one named reply with its request ID. Optional args
-hold the JSON sent to the plugin. A transfer checks exact byte arrays
+A command supplies an operation, optional JSON args and an expectation.
+A string expects one event with the command ID. Use a nonempty array
+to check ordered events across one or more calls. Each event can specify
+an absolute request ID and an exact JSON body. The ID defaults to the
+current command. Omit body to accept any value. A null body matches only
+null. Command IDs start at one.
+
+```json
+{"command":{"op":"answer","args":{"request":1,"values":{"service":"b"}},
+ "expect":[{"event":"ok"},{"event":"ok","id":1,"body":{"prepared":"p-7"}}]}}
+```
+
+See the full preparation scenario in `tests/plugins.rs`.
+A transfer checks exact byte arrays
 over one or more calls. Limit changes RX capacity in bytes, with zero
 for unlimited. Hold changes read permission. The runner stops the instance
 on exit. Each run uses fresh state and reads no saved profiles.

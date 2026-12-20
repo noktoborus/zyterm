@@ -37,7 +37,7 @@ enum Action {
     Command {
         op: String,
         args: Option<serde_json::Value>,
-        expect: String,
+        expect: Expected,
     },
     Transfer {
         tx: Vec<u8>,
@@ -45,6 +45,28 @@ enum Action {
     },
     Limit(usize),
     Hold(bool),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Expected {
+    Name(String),
+    Events(Vec<ExpectedEvent>),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExpectedEvent {
+    event: String,
+    id: Option<u64>,
+    #[serde(default, deserialize_with = "expected_body")]
+    body: Option<serde_json::Value>,
+}
+
+fn expected_body<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<serde_json::Value>, D::Error> {
+    serde_json::Value::deserialize(deserializer).map(Some)
 }
 
 struct Runner {
@@ -74,10 +96,13 @@ impl Runner {
         &mut self,
         op: &str,
         args: Option<serde_json::Value>,
-        expected: &str,
+        expected: &[ExpectedEvent],
     ) -> io::Result<()> {
         if op == "stop" {
             return Err(Error::other("stop belongs to the runner"));
+        }
+        if expected.is_empty() {
+            return Err(Error::other("empty event expectation"));
         }
         let name = CString::new(op)?;
         let args = args.map(|v| CString::new(v.to_string())).transpose()?;
@@ -86,21 +111,35 @@ impl Runner {
             .plugin
             .step(self.id, Some((&name, args.as_deref())), &[], true)?;
         let until = Instant::now() + Duration::from_secs(5);
+        let mut events = expected.iter();
         loop {
-            if !result.events.is_empty() {
-                if result.events.len() != 1
-                    || result.events[0].0 != self.id
-                    || result.events[0].1 != expected
-                {
-                    return Err(Error::other("unexpected command event or request ID"));
+            for (id, name, body) in result.events {
+                let event = events
+                    .next()
+                    .ok_or_else(|| Error::other(format!("extra event {name} for request {id}")))?;
+                let expected_id = event.id.unwrap_or(self.id);
+                if id != expected_id || name != event.event {
+                    return Err(Error::other(format!(
+                        "expected event {} for request {expected_id}, got {name} for request {id}",
+                        event.event
+                    )));
                 }
-                if expected == "ok" {
+                if let Some(expected_body) = &event.body
+                    && body != *expected_body
+                {
+                    return Err(Error::other(format!(
+                        "unexpected body for event {name} on request {id}"
+                    )));
+                }
+                if id == self.id && name == "ok" {
                     match op {
                         "open" => self.session = self.id,
                         "close" => self.session = 0,
                         _ => (),
                     }
                 }
+            }
+            if events.len() == 0 {
                 return Ok(());
             }
             if Instant::now() >= until || !self.plugin.wait(Some(until)) {
@@ -138,7 +177,17 @@ impl Runner {
 
     fn run(&mut self, action: Action) -> io::Result<()> {
         match action {
-            Action::Command { op, args, expect } => self.command(&op, args, &expect)?,
+            Action::Command { op, args, expect } => {
+                let events = match expect {
+                    Expected::Name(event) => vec![ExpectedEvent {
+                        event,
+                        id: None,
+                        body: None,
+                    }],
+                    Expected::Events(events) => events,
+                };
+                self.command(&op, args, &events)?;
+            }
             Action::Transfer { tx, rx } => self.transfer(&tx, &rx)?,
             Action::Limit(n) => self.rx.set_size(n),
             Action::Hold(held) => {
@@ -194,7 +243,12 @@ fn main() -> io::Result<()> {
         }
         Command::Bench { manifest } => {
             let mut runner = Runner::new(&manifest, "echo")?;
-            runner.command("open", None, "ok")?;
+            let ok = [ExpectedEvent {
+                event: "ok".to_owned(),
+                id: None,
+                body: None,
+            }];
+            runner.command("open", None, &ok)?;
             for size in [1, 64, 4096, 65536] {
                 let data: Vec<_> = (0..size).map(|i| i as u8).collect();
                 runner.transfer(&data, &data)?;
@@ -210,7 +264,7 @@ fn main() -> io::Result<()> {
                     size as f64 / seconds / 1048576.
                 );
             }
-            runner.command("close", None, "ok")?;
+            runner.command("close", None, &ok)?;
         }
     }
     Ok(())
