@@ -21,7 +21,8 @@ behavior. They cannot isolate a plugin from the host.
 ## Where to resume
 
 All existing sources use [Rust plugins](closed/plugin-runner.md).
-Next render general settings and forms. Save profiles and history.
+Next add list, map and target set editors. Reuse the scalar controls
+for profile fields and forms. Save profiles and history.
 Check real engines, serial hardware and installed builds on both platforms.
 Use egui_kittest for terminal UI tests.
 Use the [early timing study](plugins/echo.md) as a baseline only.
@@ -169,7 +170,7 @@ options separate from terminal preferences and runtime state.
 | Scope | Owner and lifetime |
 | --- | --- |
 | Application | ZYTerm owns type enablement, source order and history, default source, terminal, scripts, journal and buffer limits. |
-| General | Save shared plugin values by plugin ID. Scope type overrides by type ID. Use them across profiles. |
+| General | Reuse saved plugin values and type overrides across profiles. |
 | Profile | Key by plugin, type and stable profile ID. Store a stable target ID separately. Allow two profiles for one target. |
 | Request | Hold live choices, form answers and preparation handles until completion or cancellation. |
 | Session | Report capabilities, current state, counters and errors. Never restore handles or transient state from disk. |
@@ -222,14 +223,10 @@ Example fragment of a Bluetooth type in the manifest.
 
 ### Applying settings
 
-1. Reject duplicate keys, invalid defaults and unsupported field types
-   before loading a library. Show which plugin and field failed.
-2. Resolve defaults and saved values for the active type. Validate on
-   edit and before open. Show a field error when a value no longer fits.
-   Preserve data for absent plugins and unknown fields on unrelated saves.
-3. Pass only needed values in command args. Send general settings with
-   the first operation that needs them, including discovery. Send profile
-   values to prepare or open. Keep the host store private.
+1. Show invalid manifest keys and collection errors with the plugin and field name.
+2. Apply the same type checks to profile values on edit and before open.
+   Keep unknown fields on unrelated saves.
+3. Send profile values to prepare or open. Keep the host store private.
 4. Apply general changes on the next relevant operation. Revoking probe
    permission cancels pending automatic probes. Use explicit supported
    commands for live changes. Keep the last confirmed state on failure.

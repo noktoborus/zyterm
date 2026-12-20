@@ -7,7 +7,7 @@
 | [Bluetooth console](bluetooth.md) | Open |
 | [Container exec host checks](container-exec.md) | Host checks pending. |
 | [Glyphs drawn by zyterm, not by a font](drawn-glyphs.md) | Open |
-| [Source plugins](plugins.md) | All sources use plugins. Add shared settings and forms next. |
+| [Source plugins](plugins.md) | General settings work. Add collection editors, profiles and forms next. |
 | [A port that cannot be opened](port-that-cannot-be-opened.md) | Open |
 | [Child processes on window close](process-shutdown.md) | Cleanup chosen. Checks pending. |
 | [Profile settings](profiles.md) | Open |

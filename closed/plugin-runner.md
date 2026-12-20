@@ -45,3 +45,10 @@ zyt_source_v1. Running it on Windows remains open.
   a shell, a Linux PTY and local socket replies from test engines.
   They check keyboard input, late discovery, resize during HOLD and
   a lost start reply. Real devices and engines remain open.
+
+## General settings
+
+- 4239839 resolves shared settings, type overrides and defaults. The window
+  edits booleans, integers and strings without loading a library. Tests
+  check reset, typing, YAML round trips, bounds and discovery arguments.
+  Lists, maps and target sets still use the file.
