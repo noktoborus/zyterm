@@ -379,3 +379,55 @@ fn edit_and_reset_plugin_settings_without_loading_code() {
         "sample"
     );
 }
+
+#[test]
+fn edit_plugin_collections_and_revoke_an_offline_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugin.json");
+    let mut m: serde_json::Value =
+        serde_json::from_str(include_str!("../../plugins/echo/plugin.json")).unwrap();
+    m["types"][0]["general"] = serde_json::json!([
+        {"key":"args","type":"strings","default":["one","two"],"label":{"en":"Args","ru":"Args"}},
+        {"key":"env","type":"map","default":{"TERM":"xterm"},"label":{"en":"Env","ru":"Env"}},
+        {"key":"ids","type":"target_set","default":["gone"],"label":{"en":"Devices","ru":"Devices"}}
+    ]);
+    std::fs::write(&path, m.to_string()).unwrap();
+    let mut w = window();
+    let app = w.harness.state_mut();
+    app.settings.plugins.insert("echo".into(), path);
+    app.plugins = crate::plugins::targets(&app.settings);
+    app.plugins[0].choices.insert("live".into(), "Radio".into());
+    app.show_view(crate::app::MainView::Settings);
+    w.harness.run_steps(4);
+    if let Ok(dir) = std::env::var("ZYTERM_SHOT_DIR") {
+        w.harness
+            .render()
+            .unwrap()
+            .save(Path::new(&dir).join("plugin-collections.png"))
+            .unwrap();
+    }
+    for label in [
+        format!("{} Args 2", rust_i18n::t!("settings.plugin_up")),
+        format!("{} Env TERM", rust_i18n::t!("settings.remove")),
+        "gone".into(),
+        "Radio (live)".into(),
+    ] {
+        w.harness.get_by_label(&label).click();
+        w.harness.run_steps(4);
+    }
+    let key = format!("{} Env", rust_i18n::t!("settings.plugin_key"));
+    w.harness
+        .get_by_role_and_label(egui::accesskit::Role::TextInput, &key)
+        .click();
+    w.harness.run_steps(2);
+    w.harness.event(egui::Event::Text("LANG".into()));
+    w.harness.run_steps(3);
+    w.harness
+        .get_by_label(&format!("{} Env", rust_i18n::t!("settings.font_add")))
+        .click();
+    w.harness.run_steps(3);
+    let values = &w.harness.state().settings.plugin_settings["echo"].types["echo"];
+    assert_eq!(values["args"], serde_json::json!(["two", "one"]));
+    assert_eq!(values["ids"], serde_json::json!(["live"]));
+    assert_eq!(values["env"], serde_json::json!({"LANG":""}));
+}

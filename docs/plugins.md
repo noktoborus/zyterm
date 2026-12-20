@@ -59,8 +59,10 @@ plugin_settings:
       nearby: {limit: 2}
 ```
 
-The General tab edits type overrides for booleans, integers and strings.
-Reset removes the override. Lists, target sets and maps use the file.
+The General tab edits type overrides. Reset removes the override.
+Use the arrows to reorder strings. A map accepts each nonblank key once.
+Target sets list IDs from the most recent discovery. Open the source menu
+to refresh them. You can remove a saved ID even while the device is offline.
 Restart after a file edit. Window edits apply to new workers. An active
 session keeps its settings. Unknown keys stay in the file.
 

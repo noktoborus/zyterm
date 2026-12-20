@@ -67,6 +67,8 @@ pub struct Target {
     pending: Option<u64>,
     /// Stop retries until the next list open.
     pub failed: bool,
+    /// Most recent discovery for permission settings, including offline selections in the form.
+    pub choices: std::collections::BTreeMap<String, String>,
     /// Dynamic rows, or None for a fixed source.
     pub rows: Option<Vec<Entry>>,
 }
@@ -107,6 +109,7 @@ impl Target {
             manifest,
             rows,
             initial_args: Ok(initial_args),
+            choices: Default::default(),
             idle: None,
             active: Weak::new(),
             pending: None,
@@ -202,6 +205,19 @@ impl Target {
             {
                 self.pending = None;
                 self.failed = rows.is_none();
+                if let Some(rows) = &rows
+                    && self
+                        .manifest
+                        .as_ref()
+                        .ok()
+                        .and_then(|m| m.fields(&self.kind))
+                        .is_some_and(|(_, fields)| fields.iter().any(|f| f.kind == "target_set"))
+                {
+                    self.choices = rows
+                        .iter()
+                        .map(|r| (r.id.clone(), r.name.clone()))
+                        .collect();
+                }
                 self.rows = Some(rows.unwrap_or_default());
                 return true;
             }

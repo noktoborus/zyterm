@@ -2131,3 +2131,15 @@ settings.plugin_invalid:
 settings.plugin_inherit:
   en: "Use default"
   ru: "Сбросить"
+settings.plugin_up:
+  en: Move up
+  ru: Поднять
+settings.plugin_down:
+  en: Move down
+  ru: Опустить
+settings.plugin_key:
+  en: New key
+  ru: Новый ключ
+settings.plugin_scan:
+  en: Open the source menu to find devices
+  ru: Откройте меню источников для поиска устройств
