@@ -5,6 +5,7 @@
 | Subject | Status |
 | --- | --- |
 | [Container exec host checks](container-exec.md) | Host checks pending. |
+| [Gamepad Access](open/gamepad-access.md) | First release planned. OSC 8 links and OSC 22 pointer shapes only. |
 | [Glyphs drawn by zyterm, not by a font](drawn-glyphs.md) | Open |
 | [Source plugins](plugins.md) | Check installed builds, real engines, devices and resource use. |
 | [A port that cannot be opened](port-that-cannot-be-opened.md) | Open |
