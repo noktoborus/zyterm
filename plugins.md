@@ -34,17 +34,59 @@ Keep its library, source-specific code and tests there. Use Rust for test source
 Use `plugins/serial` and `plugins/containers`.
 Follow the console layout for the Rust library and the release checks.
 
-## Serial controls still in the host
+## Plugin interface update
 
-Moving the drivers leaves serial rules in the application. The host
-includes the line model by path. It still saves RTS and DTR modes, sends
-named commands, reads CTS and DSR, and draws signal history.
+Start with optional discrete signals. The plugin owns the meaning of
+each signal, reads the device and records transitions. The host displays
+the controls, stores history and draws the graph. A plugin with no
+signals needs no extra work. Keep its idle cost unchanged.
 
-Decide how the serial plugin can describe controls, status and history
-without teaching the host each signal name. Keep the existing script
-commands and saved settings working. Check manual and automatic modes,
-read-only signals, reconnect and failed commands. Use a test plugin
-with different signal names to check the boundary.
+### 1. Describe signals
+
+- [ ] Define a manifest entry for each signal with a stable ID, display
+  label, read or write access and supported modes. Map declaration order
+  to bit positions for the session. Save IDs, never bit positions.
+  Reject duplicate IDs, invalid modes and more than 64 signals.
+- [ ] Have Serial declare DTR and RTS as controls where supported.
+  Expose CTS, DSR, DCD and RI as inputs. Let the plugin decide when
+  flow control or device limits prevent a manual change.
+
+### 2. Transfer state and commands
+
+- [ ] Use shared memory for frequent updates. Start with four u64 masks
+  in a 32-byte Rust `#[repr(C)]` snapshot. Use `values` for actual levels,
+  `valid` for known readings, `writable` for current permissions and
+  `changed` for transitions since the last consumed update. Keep JSON
+  out of this path. Define when the host can read a consistent snapshot
+  and when the plugin can clear changes. Check ABI compatibility.
+- [ ] Use `set_signal(id, mode)` with Low, High or Auto where allowed.
+  Track requested mode, command acknowledgement and measured level
+  separately. A failed command must leave the last confirmed mode intact.
+  An unknown reading must stay distinct from Low.
+- [ ] Choose how to report short pulses. A changed bit alone cannot
+  preserve the order or timing of several edges between reads. Test a
+  rise and fall within one frame. Preserve the existing history detail
+  and make any loss visible. Measure memory and update cost before
+  settling the final layout.
+
+### 3. Migrate Serial and check compatibility
+
+- [ ] Replace fixed signal controls and graph rows with the manifest
+  entries. Move signal rules and named device commands into Serial.
+  Remove the host's direct import of driver signal types. Preserve saved
+  RTS and DTR modes, existing script commands and RFC 2217 behaviour.
+- [ ] Exercise the standalone runner with a Rust plugin that uses other
+  signal names. Test absent signals, reordered IDs, bit 63, read-only
+  inputs, automatic mode, failed writes, disconnect and reconnect.
+- [ ] Use egui_kittest to check labels, focus, disabled controls, requested
+  and actual levels, and graph updates. Check real modem lines on hardware.
+
+### Later interface work
+
+Reuse the existing settings forms for connection parameters. Add
+optional actions for operations such as BREAK or clearing queues, and
+optional metrics for numeric readings such as queue depth or RSSI.
+Introduce each only when a source needs it.
 
 ## Sources and capabilities
 
