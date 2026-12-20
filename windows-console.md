@@ -2,7 +2,7 @@
 
 ## Check on Windows
 
-Run `cargo test -p zyt-pty --test windows_exit` with system ConPTY and
+Run `cargo test -p ptry-driver --test windows_exit` with system ConPTY and
 again with the release copies of `conpty.dll` and `OpenConsole.exe` beside
 the test executable. Check the last line, exit code and forced shutdown.
 Wine 11.0 required a test copy of `portable-pty` with cursor inheritance off.
@@ -17,7 +17,7 @@ Windows `docker.exe` or Linux `docker` inside WSL.
 On Wine 11.0, run Windows Docker CLI 29.10.2 with `exec -it dummy codex`.
 A local test server accepts the Engine API calls and records the input.
 No container or Codex runs in this test. Both a direct ConPTY test and
-`zyt-pty` with the cursor workaround above gave the same result.
+`ptry-driver` with the cursor workaround above gave the same result.
 
 | Input | Server received | Output still arrived |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ No container or Codex runs in this test. Both a direct ConPTY test and
 treats a leading `0x1a` as EOF. The
 [Docker client](https://github.com/docker/cli/blob/v29.10.2/cli/command/container/hijack.go)
 closes the write side when input copying ends. The session was still
-running with no bytes queued in `zyt-pty`.
+running with no bytes queued in `ptry-driver`.
 
 Repeat on Windows with the real Engine. Compare the same session through
 a Linux Docker client in WSL. If Ctrl+Z reaches Unix Codex, it can suspend
@@ -51,7 +51,7 @@ On Wine 11.0, after Ctrl+Z and Enter, two calls to `_read` returned zero.
 `ReadFile` on the same handle then read the next line. Check which API
 the affected program uses.
 
-The writer in `crates/zyt-pty/src/lib.rs` exits silently on a write or flush
+The writer in `plugins/console/ptry-driver/src/lib.rs` exits silently on a write or flush
 error. If the child is still alive, record the first error and child status.
 Do not log input bytes.
 
