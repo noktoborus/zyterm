@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use zyt_bytes::ByteSwap;
 
 /// Connection state of the supervised port.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PortState {
     /// No device; the worker scans for the target.
     Disconnected,
@@ -25,7 +25,7 @@ pub enum PortState {
 }
 
 /// Control plane message from the worker to the user interface.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub enum PortEvent {
     /// The port was opened at this path.
     Opened {
@@ -170,7 +170,7 @@ impl SupervisorConfig {
 }
 
 /// Observable state of the port, kept up to date by the worker.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PortStatus {
     /// Connection state.
     pub state: PortState,

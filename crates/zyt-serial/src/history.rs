@@ -104,7 +104,7 @@ impl Signal {
 }
 
 /// The signals of one poll of the lines, and what the driver held at the time.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LineSample {
     /// One bit per [`Signal`].
     signals: u16,
@@ -208,7 +208,7 @@ impl LineSample {
 /// is not known until it has been seen full, and a scale that fell back would
 /// draw the same queue taller than it drew it a moment ago. It converges on the
 /// capacity of the buffer, which is the one number no call of the driver answers.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LineScale {
     /// The fullest the input queue has been.
     pub input: u16,

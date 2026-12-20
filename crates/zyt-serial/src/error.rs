@@ -5,7 +5,7 @@
 pub type Result<T> = std::result::Result<T, PortError>;
 
 /// All failures produced by this crate.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize)]
 pub enum PortError {
     /// The requested port path does not exist in the system.
     #[error("port not found: {path}")]
@@ -59,6 +59,7 @@ pub enum PortError {
     Enumerate {
         /// Underlying driver error.
         #[source]
+        #[serde(with = "io_error")]
         source: std::io::Error,
     },
 
@@ -67,6 +68,7 @@ pub enum PortError {
     Driver {
         /// Underlying driver error.
         #[source]
+        #[serde(with = "io_error")]
         source: std::io::Error,
     },
 
@@ -75,6 +77,7 @@ pub enum PortError {
     Io {
         /// Underlying I/O error.
         #[source]
+        #[serde(with = "io_error")]
         source: std::io::Error,
     },
 
@@ -87,6 +90,7 @@ pub enum PortError {
     WorkerStart {
         /// Underlying I/O error.
         #[source]
+        #[serde(with = "io_error")]
         source: std::io::Error,
     },
 }
@@ -151,5 +155,20 @@ impl PortError {
             self,
             Self::Disconnected | Self::NotFound { .. } | Self::Io { .. } | Self::Driver { .. }
         )
+    }
+}
+
+/// Keep the native error number when one exists.
+mod io_error {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::io::Error;
+    pub fn serialize<S: Serializer>(error: &Error, s: S) -> Result<S::Ok, S::Error> {
+        (error.raw_os_error(), error.to_string()).serialize(s)
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Error, D::Error> {
+        let (code, message) = <(Option<i32>, String)>::deserialize(d)?;
+        Ok(code
+            .map(Error::from_raw_os_error)
+            .unwrap_or_else(|| Error::other(message)))
     }
 }
