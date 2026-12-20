@@ -426,7 +426,9 @@ impl Session {
             self.clipboard_store = told.clipboard_store;
         }
         self.notifications.extend(told.notifications);
-        self.commands.extend(told.commands);
+        if self.marks_enabled {
+            self.commands.extend(told.commands);
+        }
         self.view_changed |= told.view_changed;
         self.lists_changed |= told.lists_changed;
         for message in told.messages {
