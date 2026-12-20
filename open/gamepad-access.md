@@ -4,11 +4,17 @@ Use the D-pad to reach explicit mouse targets in the terminal, including
 the alternate screen. Share those targets with AccessKit. The first
 release covers only OSC 8 links and OSC 22 pointer shapes.
 
+## Scope for all releases
+
+Use only targets declared by a protocol, a bound application or zyterm.
+Use geometry to choose among known targets. Never infer a target from
+screen contents or the timing of a cell update or pointer shape change.
+Mouse motion alone gives no information about what can be clicked.
+
 ## First release
 
 - [ ] Use the visible OSC 8 link cells in the terminal snapshot. Keep
   each link's text and visible spans. Skip hidden text and empty spans.
-  Do not guess links or buttons from text, colour or borders.
 - [ ] Let the D-pad move focus to the nearest visible link in the chosen
   direction. Keep focus when there is no next link. Confirm uses the
   existing link action and its safety checks. Leaving Gamepad Access
@@ -40,18 +46,16 @@ can arrive without any cell changing. Never wait for OSC 22 after a move.
   A stale action must never open a different link.
 - [ ] Check the egui cursor after a shape change without a redraw of
   terminal cells. Test link hover, pointer exit, terminal reset and
-  session switches. A shape alone must never trigger activation.
+  session switches. Replay an unrelated cell update and a delayed shape
+  change after a move. Neither may add a target, move focus or click.
 
 ## Later questions
 
 - Can a TUI supply its own roles, bounds and actions through AccessKit
   or a library such as Molerat? Check how to bind a tree to a session
-  and what works over SSH or serial. Keep panel navigation separate.
-- Explore scanning one cell at a time when mouse motion without a
-  pressed button is enabled (DECSET 1003). Try stopping on a change
-  in the cell under the pointer or a requested shape change. Measure
-  missed targets and false stops with delayed and unrelated updates.
-  There is no event ID tying an update to a move. Never click to probe.
+  and what works over SSH or serial. Compare local AT-SPI with explicit
+  updates over the terminal stream. Use only declared actions. Check
+  that a tree from another session cannot control the active one.
 
 ## Candidates after the first release
 
