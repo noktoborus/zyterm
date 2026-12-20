@@ -52,3 +52,28 @@ can arrive without any cell changing. Never wait for OSC 22 after a move.
   in the cell under the pointer or a requested shape change. Measure
   missed targets and false stops with delayed and unrelated updates.
   There is no event ID tying an update to a move. Never click to probe.
+
+## Candidates after the first release
+
+Try these two first. Both can work without new TUI protocols.
+
+- Virtual mouse. Move one cell per D-pad press. Try faster repeats on
+  hold and free movement with the stick. Highlight the current cell.
+  Use the existing mouse input path for three buttons, drag and scroll.
+  Check that leaving the mode or losing the gamepad releases held buttons.
+- Window controls. Test spatial navigation with the bounds and actions
+  exposed to AccessKit. Cover source selection, settings, tabs, panes,
+  history search, scripts and an on-screen keyboard. Check focus return
+  and make sure window commands never reach the terminal.
+
+### Other options without screen heuristics
+
+- Navigate tmux panes and windows using control mode. In the main screen,
+  try OSC 133 command and output boundaries and OSC 7 for the current
+  directory. Treat these as navigation aids, not mouse buttons.
+- Try optional vibration for target changes, screen edges, OSC 22 shape
+  changes, BEL and disconnects. Check that repeated events stay tolerable.
+- Let users bind buttons to Escape, Enter, Tab, Ctrl+C, Ctrl+D, F1 through
+  F12, custom sequences or scripts. Check for conflicts with navigation.
+- Record which TUI programs emit OSC 8 links, request OSC 22 shapes or
+  react to motion under DECSET 1003. Check what survives tmux and SSH.
