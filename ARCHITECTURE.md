@@ -60,15 +60,14 @@ plugin worker    serializes native source calls, including the console
 pty read/write   one pair per console
 pty wait         Windows only, one per console: waits for exit and closes ConPTY
 script           one per running Lua script
-zyt-io           one shared Tokio worker, started on demand
+zyt-io           one Tokio worker per runtime, started on demand
 zyt-script-line  one bridge per attached program for blocking host calls
 transfer         one per file task
 theme watcher    waits for the desktop colour change signal
 exit             one, on the way out: lets go of the session
 ```
 
-The GUI and CLI use the same runtime design. Each process starts its
-worker on the first container scan, script I/O wait, timer or child process. The worker
+The GUI and CLI use the same runtime design. The containers plugin starts its own runtime for both engines. Script I/O, timers and child processes start the host runtime on demand. Each worker
 drives sockets, child pipes and exit notifications. It lives until process
 exit. Tokio can use extra threads for blocking system calls. Each script
 owns its processes and sockets. See [the data path](docs/data-path.md).

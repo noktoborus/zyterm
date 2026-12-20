@@ -1,0 +1,4 @@
+{
+  "id":"serial","abi":1,"library":"zyt_serial",
+  "types":[{"id":"serial","name":{"en":"Serial port","ru":"Последовательный порт"},"capabilities":["discover","lines","params","reopen","history","discard_tx"]}]
+}

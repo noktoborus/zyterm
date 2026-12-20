@@ -51,25 +51,41 @@ profiles. The application supplies the expanded command, arguments,
 ordered environment pairs, columns, rows and cell size in pixels.
 Profiles stay in the [console files](sources.md#consoles).
 
-A plain Cargo build links the same Rust entry into the program. The
-`external-console` feature loads `zyterm-plugins/console/plugin.json`
-beside the executable and the library next to that manifest. Keep this
-directory under the same access controls as the program. The packaged
-build reports a missing plugin when a console starts.
+All builds load sources from `zyterm-plugins/<name>/plugin.json` beside
+the executable. Each library sits beside its manifest. Protect this tree
+like the executable. A missing library disables its sources.
 
-Test the separate library on Linux from the project root.
+Build and test the three shipped libraries on Linux.
 
 ```sh
-cargo build --example zyt_console --bin zyt-plugin-test
-dir=$(mktemp -d)
-cp plugins/console/plugin.json target/debug/examples/libzyt_console.so "$dir/"
-target/debug/zyt-plugin-test run "$dir/plugin.json" plugins/console/scenario.json
+make plugins
+cargo build --bin zyt-plugin-test
+for p in console containers serial; do
+    target/debug/zyt-plugin-test run "target/debug/zyterm-plugins/$p/plugin.json" "plugins/$p/scenario.json"
+done
 ```
 
-The example shows the arguments for open and resize. The plugin reports
+The console scenario shows the arguments for open and resize. The plugin reports
 rx_end with the open ID and a code after sending the final bytes.
 The code is null when the process status is unknown. A close stops the
 child and joins the PTY workers. Stop also releases an open session.
+
+## Containers and serial ports
+
+The containers library serves Docker and Podman in separate instances.
+Discovery takes the local socket or pipe path. Open uses the selected
+container ID, command array and grid size on the same instance. Each
+instance owns one session. A lost start reply ends the attempt.
+
+The serial library lists ports and accessible targets. Open takes a port
+ID, line parameters, RTS, DTR and the sampling interval. The host serializes
+calls from the screen and controls. The plugin owns the port worker,
+reconnects, line samples and transmit queue. Only control values use JSON.
+Terminal bytes pass through the shared buffers.
+
+The container scenario checks an unavailable endpoint. The serial scenario
+scans ports and rejects an incomplete request. Window tests use
+`egui_kittest`, local engine replies and Linux PTYs.
 
 ## Finding targets
 

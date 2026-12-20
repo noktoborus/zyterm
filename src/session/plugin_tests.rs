@@ -238,3 +238,90 @@ fn closing_a_held_console_reaps_the_child() {
     console.shutdown();
     assert!(!child.exists());
 }
+
+#[test]
+#[cfg(target_os = "linux")]
+fn serial_library_drives_the_window_through_a_pty() {
+    use std::{
+        io::{Read, Write},
+        time::Duration,
+    };
+    let mut w = window();
+    let pair = portable_pty::native_pty_system()
+        .openpty(portable_pty::PtySize::default())
+        .unwrap();
+    let path = pair
+        .master
+        .tty_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let mut reader = pair.master.try_clone_reader().unwrap();
+    let mut writer = pair.master.take_writer().unwrap();
+    let session = &mut w.harness.state_mut().session;
+    session
+        .connect_serial(
+            zyt_serial::PortId::Path(path.clone()),
+            path,
+            Default::default(),
+            Default::default(),
+        )
+        .unwrap();
+    w.step_until("serial plugin connected", |w| {
+        w.harness.state().session.state() == super::ConnectionState::Connected
+    });
+    writer.write_all(b"serial-ready").unwrap();
+    w.step_until("serial bytes on screen", |w| {
+        let page = w.harness.state().session.content();
+        "serial-ready"
+            .chars()
+            .enumerate()
+            .all(|(i, c)| page.cell(i, 0).is_some_and(|cell| cell.ch == c))
+    });
+    let (send, recv) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = [0; 4];
+        reader.read_exact(&mut bytes).unwrap();
+        let _ = send.send(bytes);
+    });
+    w.harness.event(egui::Event::Text("send".into()));
+    w.harness.run_steps(3);
+    assert_eq!(recv.recv_timeout(Duration::from_secs(5)).unwrap(), *b"send");
+    w.harness.state_mut().session.disconnect();
+}
+
+#[test]
+#[cfg(unix)]
+fn console_library_accepts_keyboard_input_in_the_window() {
+    let mut w = window();
+    w.harness
+        .state_mut()
+        .session
+        .connect_console(&crate::consoles::Console {
+            program: "sh".into(),
+            args: vec![
+                "-c".into(),
+                "stty -echo; printf R; read word; printf %s \"$word\"; read next".into(),
+            ],
+            ..crate::consoles::default_console()
+        })
+        .unwrap();
+    w.step_until("shell ready", |w| {
+        w.harness
+            .state()
+            .session
+            .content()
+            .cell(0, 0)
+            .is_some_and(|cell| cell.ch == 'R')
+    });
+    w.harness.event(egui::Event::Text("hello".into()));
+    w.harness.key_press(egui::Key::Enter);
+    w.step_until("command reply", |w| {
+        let page = w.harness.state().session.content();
+        "Rhello"
+            .chars()
+            .enumerate()
+            .all(|(i, c)| page.cell(i, 0).is_some_and(|cell| cell.ch == c))
+    });
+    w.harness.state_mut().session.disconnect();
+}

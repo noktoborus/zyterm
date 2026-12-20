@@ -111,7 +111,6 @@ pub fn draw(app: &mut App, context: &egui::Context) {
             .containers
             .entries()
             .find(|target| target.key() == id)
-            .cloned()
             .map(crate::ui::ask::container);
         return;
     }

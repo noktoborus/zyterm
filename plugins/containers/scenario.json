@@ -1,0 +1,7 @@
+{
+  "source": "docker",
+  "steps": [
+    {"command":{"op":"discover","args":{"path":"/dev/null/zyt.sock"},"expect":"ok"}},
+    {"command":{"op":"open","args":{"target":"absent","cmd":["sh"],"columns":80,"rows":24},"expect":"error"}}
+  ]
+}

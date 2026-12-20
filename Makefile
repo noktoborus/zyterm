@@ -5,7 +5,9 @@ ID = ru.styxheim.zyterm
 
 PREFIX ?= /usr/local
 BINDIR = $(DESTDIR)$(PREFIX)/bin
-CONSOLEDIR = $(BINDIR)/zyterm-plugins/console
+PLUGINS = console containers serial
+PLUGIN_ARGS = $(foreach plugin,$(PLUGINS),--example zyt_$(plugin))
+PLUGINDIR = $(BINDIR)/zyterm-plugins
 APPDIR = $(DESTDIR)$(PREFIX)/share/applications
 ICONDIR = $(DESTDIR)$(PREFIX)/share/icons/hicolor
 # Where a file manager is told that this program opens a folder. KDE reads an
@@ -32,7 +34,7 @@ HOST = $(shell rustc -vV | sed -n 's/^host: //p')
 DIR = target/release
 PGODIR = target/$(HOST)/release
 
-.PHONY: version build build-pgo install install-pgo uninstall
+.PHONY: plugins version build build-pgo install install-pgo uninstall
 
 # The version is declared once, under `[workspace.package]`, and repeated by
 # every path dependency that names it. The script is what keeps the ten lines
@@ -41,14 +43,34 @@ version:
 	@test -n "$(VERSION)" || { echo "say which: make version VERSION=<x.y.z>"; exit 1; }
 	tools/version.sh $(VERSION)
 
-build:
-	cargo build --release --features external-console --bins --example zyt_console
-	cargo build --release -p zyt-script
+ifeq ($(OS),Windows_NT)
+PLUGIN_FILE = zyt_$$plugin.dll
+else
+PLUGIN_FILE = libzyt_$$plugin.so
+endif
 
-build-pgo:
+define stage_plugins
+	set -e; for plugin in $(PLUGINS); do \
+		dir=$(1)/zyterm-plugins/$$plugin; mkdir -p $$dir; \
+		install -m644 plugins/$$plugin/plugin.json $$dir/plugin.json; \
+		install -m755 $(1)/examples/$(PLUGIN_FILE) $$dir/$(PLUGIN_FILE); \
+	done
+endef
+
+plugins:
+	cargo build $(PLUGIN_ARGS)
+	$(call stage_plugins,target/debug)
+
+build:
+	cargo build --release --bins $(PLUGIN_ARGS)
+	cargo build --release -p zyt-script
+	$(call stage_plugins,$(DIR))
+
+build-pgo: plugins
 	cargo pgo test -- --workspace --no-fail-fast || true
-	cargo pgo optimize build -- --features external-console --bin zyterm --example zyt_console
+	cargo pgo optimize build -- --bin zyterm $(PLUGIN_ARGS)
 	cargo pgo optimize build -- -p zyt-script --bin zyt-script
+	$(call stage_plugins,$(PGODIR))
 
 # One body, two sources. `install` takes what `build` left in target/release
 # and `install-pgo` what `build-pgo` left under the target triple, so which
@@ -62,8 +84,10 @@ install-pgo: WANT = build-pgo
 
 install install-pgo:
 	@test -x $(FROM)/zyterm || { echo "run 'make $(WANT)' first: the binaries are taken from $(FROM)"; exit 1; }
-	sudo install -Dm755 $(FROM)/examples/libzyt_console.so $(CONSOLEDIR)/libzyt_console.so
-	sudo install -Dm644 plugins/console/plugin.json $(CONSOLEDIR)/plugin.json
+	set -e; for plugin in $(PLUGINS); do \
+		sudo install -Dm755 $(FROM)/examples/libzyt_$$plugin.so $(PLUGINDIR)/$$plugin/libzyt_$$plugin.so; \
+		sudo install -Dm644 plugins/$$plugin/plugin.json $(PLUGINDIR)/$$plugin/plugin.json; \
+	done
 	sudo install -Dm755 $(FROM)/zyterm $(BINDIR)/zyterm
 	sudo install -Dm755 $(FROM)/zyt-script $(BINDIR)/zyt-script
 	sudo install -Dm644 assets/$(ID).desktop $(APPDIR)/$(ID).desktop
@@ -78,8 +102,11 @@ install install-pgo:
 	sudo update-desktop-database $(APPDIR) 2>/dev/null || true
 
 uninstall:
-	sudo rm -f $(CONSOLEDIR)/libzyt_console.so $(CONSOLEDIR)/plugin.json
-	sudo rmdir --ignore-fail-on-non-empty $(CONSOLEDIR) $(BINDIR)/zyterm-plugins 2>/dev/null || true
+	for plugin in $(PLUGINS); do \
+		sudo rm -f $(PLUGINDIR)/$$plugin/libzyt_$$plugin.so $(PLUGINDIR)/$$plugin/plugin.json; \
+		sudo rmdir $(PLUGINDIR)/$$plugin 2>/dev/null || true; \
+	done
+	sudo rmdir $(PLUGINDIR) 2>/dev/null || true
 	sudo rm -f $(BINDIR)/zyterm
 	sudo rm -f $(BINDIR)/zyt-script
 	sudo rm -f $(APPDIR)/$(ID).desktop

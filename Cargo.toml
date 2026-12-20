@@ -100,13 +100,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
-[features]
-external-console = []
-
 [dependencies]
 libloading.workspace = true
-bollard.workspace = true
-futures-util.workspace = true
 dark-light.workspace = true
 eframe.workspace = true
 egui.workspace = true
@@ -161,6 +156,8 @@ ignored = ["arboard"]
 winresource.workspace = true
 
 [dev-dependencies]
+bollard.workspace = true
+futures-util.workspace = true
 tempfile.workspace = true
 egui_kittest = { workspace = true, features = ["eframe"] }
 portable-pty.workspace = true
@@ -179,4 +176,14 @@ crate-type = ["cdylib"]
 [[example]]
 name = "zyt_console"
 path = "plugins/console/lib.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "zyt_containers"
+path = "plugins/containers/lib.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "zyt_serial"
+path = "plugins/serial/lib.rs"
 crate-type = ["cdylib"]

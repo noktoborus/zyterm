@@ -118,18 +118,30 @@ impl PortHandle for FakeHandle {
     }
 }
 
+use zyterm::abi;
+#[path = "../../plugins/serial/source.rs"]
+mod serial_plugin;
+thread_local! {
+    static DEVICE:std::cell::RefCell<Option<FakeBackend>>=const{std::cell::RefCell::new(None)};
+}
+
+unsafe extern "C" fn fake(step: *mut abi::Step) {
+    unsafe { serial_plugin::step(step, || Box::new(DEVICE.take().unwrap())) }
+}
+
 pub(crate) fn connected() -> (Session, Arc<Mutex<Device>>) {
     let device = Arc::new(Mutex::new(Device::default()));
     let mut session = Session::new(std::sync::Arc::new(|| {})).expect("session is created");
+    DEVICE.set(Some(FakeBackend {
+        device: device.clone(),
+    }));
     session
-        .connect_serial_with(
+        .start_serial(
             PortId::Path("/dev/fake".to_string()),
             "/dev/fake".to_string(),
             LineParams::default(),
             zyt_serial::LineHolds::default(),
-            Box::new(FakeBackend {
-                device: device.clone(),
-            }),
+            unsafe { crate::serial::Serial::fixture(fake) },
         )
         .expect("the fake port opens");
 

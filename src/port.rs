@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, Mutex};
 use zyt_script::{PortLines, PortParams, PortSwitch};
-use zyt_serial::{DataBits, FlowControl, LineHold, LineParams, Parity, PortSupervisor, StopBits};
+use zyt_serial::{DataBits, FlowControl, LineHold, LineParams, Parity, StopBits};
 
 /// The names a script gives the values of the line.
 const DATA_BITS: [(u8, DataBits); 4] = [
@@ -72,13 +72,13 @@ pub struct Changed {
 
 /// The port of a run.
 pub struct ScriptPort {
-    supervisor: Arc<PortSupervisor>,
+    supervisor: Arc<crate::serial::Serial>,
     changed: Arc<Mutex<Changed>>,
 }
 
 impl ScriptPort {
     /// The port of `supervisor`; what the run changes goes into `changed`.
-    pub fn new(supervisor: Arc<PortSupervisor>, changed: Arc<Mutex<Changed>>) -> Self {
+    pub fn new(supervisor: Arc<crate::serial::Serial>, changed: Arc<Mutex<Changed>>) -> Self {
         Self {
             supervisor,
             changed,

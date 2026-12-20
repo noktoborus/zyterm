@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use zyt_script::{Direction, Line as _, ScriptRun};
-use zyt_serial::{ControlLines, LineHold, LineParams, PortSupervisor};
+use zyt_serial::{ControlLines, LineHold, LineParams};
 use zyt_term::{Terminal, TerminalConfig};
 
 #[cfg(test)]
@@ -66,7 +66,7 @@ pub enum Source {
     /// A serial port watched by its supervisor.
     Serial {
         /// Worker of the port.
-        supervisor: Arc<PortSupervisor>,
+        supervisor: Arc<crate::serial::Serial>,
         /// Path the user selected.
         path: String,
     },
@@ -80,7 +80,7 @@ pub enum Source {
     /// An interactive command in a running container.
     Container {
         /// Stream of the command.
-        session: Arc<crate::containers::Exec>,
+        session: Arc<crate::plugins::Connection>,
         /// Engine and container name.
         shown: String,
     },
@@ -130,7 +130,10 @@ impl Drop for Leaving {
         if let Some(line) = self.line.take() {
             line.close();
         }
-        if let Source::Plugin { session, .. } | Source::Console { session, .. } = &self.source {
+        if let Source::Plugin { session, .. }
+        | Source::Container { session, .. }
+        | Source::Console { session, .. } = &self.source
+        {
             session.shutdown();
         }
         self.source = Source::None;

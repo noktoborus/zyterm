@@ -1,0 +1,7 @@
+{
+  "source": "serial",
+  "steps": [
+    {"command":{"op":"discover","expect":"ok"}},
+    {"command":{"op":"open","args":{},"expect":"error"}}
+  ]
+}

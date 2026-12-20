@@ -1,6 +1,8 @@
 //! Local engines with real HTTP upgrades and no daemon.
 use super::*;
+use crate::screen::Wire;
 use crate::ui::window_tests::window;
+use std::time::Duration;
 use std::{
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::{UnixListener, UnixStream},
@@ -99,30 +101,23 @@ impl Server {
         socket
     }
 
-    fn session(&self) -> Exec {
-        let client = Docker::connect_with_local(
-            &self.path,
-            3,
-            &bollard::ClientVersion {
-                major_version: 1,
-                minor_version: 44,
-            },
-        )
-        .unwrap();
-        Exec::start(
-            Target {
-                client,
-                id: "abc".into(),
-                engine: "Docker",
-                name: "shared".into(),
-            },
-            vec!["sh".into()],
-            (80, 24),
-            4,
-            Arc::new(|| {}),
-            egui::Context::default(),
-        )
-        .unwrap()
+    fn session(&self) -> Arc<Connection> {
+        let mut discovery = Discovery(vec![Engine::new("Docker", self.path.clone())]);
+        discovery.refresh(&egui::Context::default());
+        self.version();
+        self.list();
+        wait(|| discovery.update());
+        let target = discovery.entries().next().unwrap();
+        discovery.close();
+        target
+            .worker
+            .open(
+                Some(serde_json::json!({"target":target.id,"cmd":["sh"],"columns":80,"rows":24})),
+                4,
+                Arc::new(|| {}),
+            )
+            .unwrap();
+        target.worker
     }
 }
 
@@ -137,7 +132,7 @@ fn hold_is_local_and_resize_keeps_the_last_grid() {
     let mut second = b.stream();
     let (mut resize, request) = a.request("POST /v1.44/exec/job/resize");
     assert!(request.contains("w=80") && request.contains("h=24"));
-    one.resize(103, 37);
+    one.resize(103, 37, (0, 0), None).unwrap();
     resize
         .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
         .unwrap();
@@ -168,7 +163,8 @@ fn hold_is_local_and_resize_keeps_the_last_grid() {
     assert!(one.end().is_none());
     one.read_into(&mut data);
     assert_eq!(data, b"last");
-    wait(|| one.end().is_some_and(|r| r.unwrap() == Some(42)));
+    wait(|| one.end().is_some_and(|r| r.is_ok()));
+    assert_eq!(one.exit_code(), Some(42));
     two.read_into(&mut data);
     assert_eq!(data, b"live");
     drop(second);
@@ -176,7 +172,8 @@ fn hold_is_local_and_resize_keeps_the_last_grid() {
         "GET /v1.44/exec/job/json",
         r#"{"Running":true,"ExitCode":0}"#,
     );
-    wait(|| two.end().is_some_and(|r| r.unwrap().is_none()));
+    wait(|| two.end().is_some_and(|r| r.is_ok()));
+    assert_eq!(two.exit_code(), None);
 }
 
 #[test]
@@ -242,6 +239,7 @@ fn keyboard_selects_the_engine_and_asks_for_command() {
             .unwrap();
         w.step_until("refreshed menu", |w| w.harness.state().menu.is_open());
         w.harness.run_steps(2);
+        server.version();
         server.reply(
             "GET /v1.44/containers/json",
             r#"[{"Id":"xyz","Names":["/new"],"State":"running"}]"#,

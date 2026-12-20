@@ -403,8 +403,11 @@ zyt-script run shell-transfer --direction send --pick ./image.itb \
 ## Build and run
 
 ```sh
+make plugins
 cargo run
 ```
+
+Run `make plugins` before `cargo test --workspace` and after editing a plugin.
 
 On Linux the build links `libudev` and `fontconfig`, so their development
 packages are needed: `libudev-dev libfontconfig-dev` on Debian,
@@ -419,15 +422,15 @@ environment stands in for the key.
 
 | command | what it does |
 | --- | --- |
-| `make build` | release binaries and the [console plugin](docs/plugins.md#local-console) |
+| `make build` | release binaries and the [source plugins](docs/plugins.md#local-console) |
 | `make build-pgo` | the same, profile guided, through `cargo-pgo` |
-| `make install` | the binaries and console plugin from `make build`, the shipped scripts, desktop entry, file manager entries, icons and `osc133-bash.sh` under `/usr/local` |
+| `make install` | the binaries and source plugins from `make build`, the shipped scripts, desktop entry, file manager entries, icons and `osc133-bash.sh` under `/usr/local` |
 | `make install-pgo` | install the output of `make build-pgo` |
 | `make uninstall` | takes them back out |
 | `make version VERSION=<x.y.z>` | sets the version of the workspace and refreshes `Cargo.lock` |
 
 `PREFIX` and `DESTDIR` set the destination. Run the matching build before
-installing. Keep `zyterm-plugins/console` beside the executable when
+installing. Keep the whole `zyterm-plugins` directory beside the executable when
 moving a packaged installation.
 
 The version is declared once, under `[workspace.package]`, and every path

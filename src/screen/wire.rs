@@ -24,21 +24,3 @@ pub trait Wire: Send + Sync {
         true
     }
 }
-
-impl Wire for zyt_serial::PortSupervisor {
-    fn read_into(&self, spare: &mut Vec<u8>) {
-        zyt_serial::PortSupervisor::read_into(self, spare);
-    }
-
-    fn write(&self, bytes: &[u8]) {
-        zyt_serial::PortSupervisor::write(self, bytes);
-    }
-
-    fn pending_output(&self) -> usize {
-        self.status().pending_output
-    }
-
-    fn waiting(&self) -> usize {
-        self.read_buffer().0
-    }
-}

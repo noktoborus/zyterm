@@ -207,9 +207,7 @@ pub fn draw(app: &mut App, context: &egui::Context) {
             }
         }
         (Some(Act::Connect), AskSource::Container(target), Some(command)) => {
-            let outcome = app
-                .session
-                .connect_container(target.clone(), command, context.clone());
+            let outcome = app.session.connect_container(target.clone(), command);
             app.apply_terminal_theme();
             app.apply_osc_settings();
             app.show_view(crate::app::MainView::Terminal);

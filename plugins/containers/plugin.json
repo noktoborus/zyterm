@@ -1,0 +1,7 @@
+{
+  "id":"containers","abi":1,"library":"zyt_containers",
+  "types":[
+    {"id":"docker","name":{"en":"Docker","ru":"Docker"},"capabilities":["discover","resize","exit"]},
+    {"id":"podman","name":{"en":"Podman","ru":"Podman"},"capabilities":["discover","resize","exit"]}
+  ]
+}

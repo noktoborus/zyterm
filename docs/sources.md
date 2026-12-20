@@ -25,7 +25,7 @@ cancels the scans. A failed scan clears only that engine's entries.
 | Docker | `/var/run/docker.sock` | `docker_engine` |
 | Podman | `$XDG_RUNTIME_DIR/podman/podman.sock`, or `/run/podman/podman.sock` when the variable is unset | `podman-machine-default` |
 
-Bollard negotiates the API version with each engine. A selection keeps
+The containers plugin uses Bollard to negotiate the API version with each engine. A selection keeps
 the client and the container ID. Both profiles use `{command}`. The
 form opens empty and the command stays out of the saved answers.
 A failed start returns to the list. A lost reply never triggers a retry.

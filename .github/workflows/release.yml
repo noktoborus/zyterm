@@ -43,7 +43,7 @@ jobs:
 
       - name: Build
         if: runner.os == 'Linux'
-        run: cargo build --release --locked --features external-console --bins --example zyt_console
+        run: cargo build --release --locked --bins --example zyt_console --example zyt_containers --example zyt_serial
 
       - name: Build the runner
         if: runner.os == 'Linux'
@@ -53,7 +53,7 @@ jobs:
         if: runner.os == 'Windows'
         env:
           RUSTFLAGS: -C target-feature=+crt-static
-        run: cargo build --release --locked --features external-console --bins --example zyt_console
+        run: cargo build --release --locked --bins --example zyt_console --example zyt_containers --example zyt_serial
 
       # The ConPTY of Windows Terminal goes beside the executable: portable-pty
       # takes a conpty.dll found there before the one of the system, which
@@ -90,9 +90,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mkdir -p "$NAME/assets" "$NAME/scripts"
-          mkdir -p "$NAME/zyterm-plugins/console"
-          cp plugins/console/plugin.json target/release/examples/libzyt_console.so "$NAME/zyterm-plugins/console/"
-          target/release/zyt-plugin-test run "$NAME/zyterm-plugins/console/plugin.json" plugins/console/scenario.json
+          for plugin in console containers serial; do
+            dir="$NAME/zyterm-plugins/$plugin"
+            mkdir -p "$dir"
+            cp "plugins/$plugin/plugin.json" "target/release/examples/libzyt_$plugin.so" "$dir/"
+            target/release/zyt-plugin-test run "$dir/plugin.json" "plugins/$plugin/scenario.json"
+          done
           cp README.md LICENSE "$NAME/"
           cp target/release/zyterm "$NAME/"
           cp target/release/zyt-script "$NAME/"
@@ -107,8 +110,11 @@ jobs:
           New-Item -ItemType Directory -Path "$env:NAME\" | Out-Null
           New-Item -ItemType Directory -Path "$env:NAME\assets" | Out-Null
           New-Item -ItemType Directory -Path "$env:NAME\scripts" | Out-Null
-          New-Item -ItemType Directory -Path "$env:NAME\zyterm-plugins\console" -Force | Out-Null
-          Copy-Item plugins\console\plugin.json, target\release\examples\zyt_console.dll "$env:NAME\zyterm-plugins\console\"
+          foreach ($plugin in "console", "containers", "serial") {
+            $dir = "$env:NAME\zyterm-plugins\$plugin"
+            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+            Copy-Item "plugins\$plugin\plugin.json", "target\release\examples\zyt_$plugin.dll" $dir
+          }
           & .\target\release\zyt-plugin-test.exe run "$env:NAME\zyterm-plugins\console\plugin.json" plugins\console\windows.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item README.md, LICENSE "$env:NAME\"

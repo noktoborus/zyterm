@@ -15,6 +15,18 @@ use std::time::{Duration, Instant};
 use zyt_bytes::ByteSwap;
 use zyterm::{Instance, Manifest};
 
+/// Shipped plugins have an explicit location. Never search the current directory.
+pub fn bundled(name: &str) -> io::Result<Manifest> {
+    #[cfg(test)]
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug");
+    #[cfg(not(test))]
+    let dir = std::env::current_exe()?
+        .parent()
+        .ok_or_else(|| Error::other("missing program directory"))?
+        .to_owned();
+    Manifest::read(&dir.join("zyterm-plugins").join(name).join("plugin.json"))
+}
+
 /// One target from a complete discovery reply.
 #[derive(serde::Deserialize)]
 pub struct Entry {
@@ -47,6 +59,7 @@ pub struct Target {
     /// Source type in the manifest.
     pub kind: String,
     manifest: io::Result<Arc<Manifest>>,
+    scan_args: Option<CString>,
     busy: Arc<AtomicBool>,
     idle: Option<Arc<Connection>>,
     active: Weak<Connection>,
@@ -74,21 +87,42 @@ pub fn targets(settings: &Settings) -> Vec<Target> {
             } else {
                 Err(Error::other("plugin manifest path must be absolute"))
             };
-            Target {
-                kind: kind.clone(),
-                rows,
-                idle: None,
-                active: Weak::new(),
-                pending: None,
-                failed: false,
-                manifest,
-                busy: Arc::default(),
-            }
+            Target::new(kind.clone(), manifest, rows, None)
         })
         .collect()
 }
 
 impl Target {
+    fn new(
+        kind: String,
+        manifest: io::Result<Arc<Manifest>>,
+        rows: Option<Vec<Entry>>,
+        scan_args: Option<CString>,
+    ) -> Self {
+        Self {
+            kind,
+            manifest,
+            rows,
+            scan_args,
+            idle: None,
+            active: Weak::new(),
+            pending: None,
+            failed: false,
+            busy: Arc::default(),
+        }
+    }
+
+    /// Keep the local engine endpoint with its discovery worker.
+    pub fn engine(name: &str, path: String) -> Self {
+        let args = CString::new(serde_json::json!({"path":path}).to_string()).unwrap();
+        Self::new(
+            name.to_ascii_lowercase(),
+            bundled("containers").map(Arc::new),
+            Some(Vec::new()),
+            Some(args),
+        )
+    }
+
     /// Show the configured ID if the manifest could not be read.
     pub fn name(&self, locale: &str) -> &str {
         self.manifest
@@ -98,7 +132,8 @@ impl Target {
             .unwrap_or(&self.kind)
     }
 
-    fn worker(&self) -> Option<Arc<Connection>> {
+    /// Retain the worker while a command form is open.
+    pub fn worker(&self) -> Option<Arc<Connection>> {
         self.idle.clone().or_else(|| self.active.upgrade())
     }
 
@@ -114,7 +149,9 @@ impl Target {
             w.0.request.store(0, SeqCst);
             w.0.notify();
         }
-        self.idle = None;
+        if let Some(idle) = self.idle.take() {
+            self.active = Arc::downgrade(&idle);
+        }
     }
 
     /// Start at most one scan per type.
@@ -181,15 +218,7 @@ impl Target {
         };
         self.active = Arc::downgrade(&w);
         self.close_list();
-        w.0.rx.set_size(limit);
-        w.0.open
-            .set(Open {
-                ring,
-                target: id.map(str::to_owned),
-            })
-            .ok()
-            .unwrap();
-        w.0.notify();
+        w.open(id.map(|id| serde_json::json!({"target":id})), limit, ring)?;
         Ok(w)
     }
 
@@ -206,12 +235,13 @@ impl Target {
         }
         let active = Active(busy);
         let repaint = ctx.clone();
+        let scan_args = self.scan_args.clone();
         Connection::spawn(
             format!("plugin-{kind}"),
-            move |io| {
+            move |io, sizes| {
                 let _active = active;
                 let plugin = unsafe { Instance::load(&manifest, &kind, io.rx.clone())? };
-                io.run(plugin, &|| ctx.request_repaint(), None)
+                io.run(plugin, &|| ctx.request_repaint(), scan_args, sizes)
             },
             move || repaint.request_repaint(),
         )
@@ -227,14 +257,13 @@ impl Drop for Active {
 
 struct Open {
     ring: Arc<dyn Fn() + Send + Sync>,
-    target: Option<String>,
+    args: Option<CString>,
 }
 
 #[derive(Default)]
 struct Buffers {
     open: OnceLock<Open>,
     exit: Mutex<Option<i32>>,
-    resize: OnceLock<mpsc::Sender<Resize>>,
     /// Open and close use 1 and 2. Each scan reserves the next ID for cancel.
     next: AtomicU64,
     request: AtomicU64,
@@ -260,9 +289,11 @@ impl Buffers {
         &self,
         mut plugin: Instance,
         repaint: &dyn Fn(),
-        sizes: Option<mpsc::Receiver<Resize>>,
+        scan_args: Option<CString>,
+        sizes: mpsc::Receiver<Resize>,
     ) -> io::Result<()> {
         self.wake.set(plugin.waker()).unwrap();
+
         let mut block = Vec::new();
         let mut offset = 0;
         let mut opening = None;
@@ -288,16 +319,15 @@ impl Buffers {
                 plugin.step(last + 1, Some((c"cancel", Some(&args))), &[], true)?
             } else if stop {
                 break;
-            } else if let Some(sizes) = &sizes
-                && let Ok(size) = sizes.try_recv()
-            {
-                let result = plugin.step(3, Some((c"resize", Some(&size.args))), &[], true)?;
+            } else if opened && let Ok(size) = sizes.try_recv() {
+                let result =
+                    plugin.step(u64::MAX, Some((c"resize", Some(&size.args))), &[], true)?;
                 if let Some(reply) = size.reply {
                     let _ = reply.send(
                         result
                             .events
                             .iter()
-                            .any(|(id, event, _)| *id == 3 && event == "ok"),
+                            .any(|(id, event, _)| *id == u64::MAX && event == "ok"),
                     );
                 }
                 result
@@ -308,15 +338,11 @@ impl Buffers {
                 && opening.is_none()
             {
                 opening = Some(Instant::now() + timeout);
-                let args = open
-                    .target
-                    .as_ref()
-                    .map(|id| CString::new(serde_json::json!({"target":id}).to_string()).unwrap());
-                plugin.step(1, Some((c"open", args.as_deref())), &[], true)?
+                plugin.step(1, Some((c"open", open.args.as_deref())), &[], true)?
             } else if request != 0 && request != last {
                 last = request;
                 scan = Some(Instant::now() + timeout);
-                plugin.step(last, Some((c"discover", None)), &[], true)?
+                plugin.step(last, Some((c"discover", scan_args.as_deref())), &[], true)?
             } else if !opened && opening.is_none() && scan.is_none() {
                 plugin.wait(None);
                 continue;
@@ -390,12 +416,16 @@ struct Resize {
 }
 
 /// The line holds this handle until the screen and script detach.
-pub struct Connection(Arc<Buffers>, Mutex<Option<std::thread::JoinHandle<()>>>);
+pub struct Connection(
+    Arc<Buffers>,
+    Mutex<Option<std::thread::JoinHandle<()>>>,
+    mpsc::Sender<Resize>,
+);
 
 impl Connection {
     fn spawn(
         name: String,
-        run: impl FnOnce(&Buffers) -> io::Result<()> + Send + 'static,
+        run: impl FnOnce(&Buffers, mpsc::Receiver<Resize>) -> io::Result<()> + Send + 'static,
         ended: impl FnOnce() + Send + 'static,
     ) -> io::Result<Arc<Self>> {
         let data = Arc::new(Buffers {
@@ -403,13 +433,32 @@ impl Connection {
             tx: ByteSwap::with_capacity(8192),
             ..Default::default()
         });
+        let (resize, sizes) = mpsc::channel();
+
         let io = data.clone();
         let worker = std::thread::Builder::new().name(name).spawn(move || {
-            let result = run(&io);
+            let result = run(&io, sizes);
             *io.result.lock().unwrap() = Some(result);
             ended();
         })?;
-        Ok(Arc::new(Self(data, Mutex::new(Some(worker)))))
+        Ok(Arc::new(Self(data, Mutex::new(Some(worker)), resize)))
+    }
+
+    /// Start a stream on the worker that discovered the target.
+    pub fn open(
+        &self,
+        args: Option<serde_json::Value>,
+        limit: usize,
+        ring: Arc<dyn Fn() + Send + Sync>,
+    ) -> io::Result<()> {
+        let args = args.map(|v| CString::new(v.to_string())).transpose()?;
+        self.0
+            .open
+            .set(Open { ring, args })
+            .map_err(|_| Error::other("plugin already active"))?;
+        self.0.rx.set_size(limit);
+        self.0.notify();
+        Ok(())
     }
 
     /// The console reports spawn errors before the session takes the line.
@@ -420,13 +469,13 @@ impl Connection {
     ) -> crate::error::Result<Arc<Self>> {
         use crate::error::AppError;
         let (ready, opened) = mpsc::channel();
-        let (resize, sizes) = mpsc::channel();
         let ended = ring.clone();
         let connection = Self::spawn(
             "plugin-console".into(),
-            move |io| {
+            move |io, sizes| {
                 io.rx.set_size(limit);
-                let mut plugin = unsafe { Instance::console(io.rx.clone())? };
+                let manifest = bundled("console")?;
+                let mut plugin = unsafe { Instance::load(&manifest, "console", io.rx.clone())? };
                 let args = CString::new(args.to_string())?;
                 let result = plugin.step(1, Some((c"open", Some(&args))), &[], true)?;
                 match result.events.as_slice() {
@@ -442,17 +491,16 @@ impl Connection {
                     }
                     _ => return Err(Error::other("invalid console open response")),
                 }
-                io.open.set(Open { ring, target: None }).ok().unwrap();
+                io.open.set(Open { ring, args: None }).ok().unwrap();
                 io.opened.store(true, SeqCst);
                 if ready.send(Ok(())).is_err() {
                     return Ok(());
                 }
-                io.run(plugin, &|| {}, Some(sizes))
+                io.run(plugin, &|| {}, None, sizes)
             },
             move || ended(),
         )
         .map_err(|source| AppError::Plugin { source })?;
-        connection.0.resize.set(resize).unwrap();
         opened
             .recv_timeout(Duration::from_secs(5))
             .map_err(|e| AppError::Plugin {
@@ -472,12 +520,7 @@ impl Connection {
         let args = CString::new(
             serde_json::json!({"columns":columns,"rows":rows,"cell":cell}).to_string(),
         )?;
-        let sizes = self
-            .0
-            .resize
-            .get()
-            .ok_or_else(|| Error::other("resize unsupported"))?;
-        sizes.send(Resize { args, reply }).map_err(Error::other)?;
+        self.2.send(Resize { args, reply }).map_err(Error::other)?;
         self.0.notify();
         Ok(())
     }

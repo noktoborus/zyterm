@@ -33,6 +33,7 @@ mod render;
 mod screen;
 mod scripts;
 mod search;
+mod serial;
 mod session;
 mod sources;
 mod taskbar;

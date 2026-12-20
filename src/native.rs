@@ -1,4 +1,4 @@
-//! One worker owns the library state. Only wake may run on another thread.
+//! Serialize calls to each instance. Wake may run concurrently.
 use crate::Manifest;
 use crate::abi::{Entry, Step};
 use std::{
@@ -24,17 +24,26 @@ struct Frame {
     failed: bool,
 }
 
+struct Signal {
+    wake: SyncSender<()>,
+    ring: std::sync::OnceLock<Arc<dyn Fn() + Send + Sync>>,
+}
+
 #[repr(C)]
 struct Context {
-    wake: SyncSender<()>,
+    signal: Signal,
     rx: Arc<ByteSwap>,
     frame: RefCell<Frame>,
 }
 
 /// The first field is shared. The rest belongs to the calling thread.
 unsafe extern "C" fn wake(host: *mut c_void) {
-    let signal = unsafe { &*host.cast::<SyncSender<()>>() };
-    let _ = signal.try_send(());
+    let signal = unsafe { &*host.cast::<Signal>() };
+    if let Some(ring) = signal.ring.get() {
+        ring()
+    } else {
+        let _ = signal.wake.try_send(());
+    }
 }
 
 unsafe extern "C" fn rx(host: *mut c_void, data: *const u8, n: usize) {
@@ -64,7 +73,7 @@ unsafe extern "C" fn event(host: *mut c_void, id: u64, name: *const c_char, json
     }
 }
 
-/// A source bound to the worker that loaded it.
+/// A source with a stable host callback context.
 pub struct Instance {
     entry: Entry,
     state: *mut c_void,
@@ -110,44 +119,40 @@ impl Instance {
                 .or_insert((lib, entry))
                 .1
         };
-        Self::bind(entry, kind, rx)
+        unsafe { Self::from_entry(entry, kind, rx) }
     }
 
-    /// The packaged application loads the console shipped beside its executable.
+    /// Bind an ABI entry, including a test device.
     ///
     /// # Safety
-    /// The install directory and its console plugin must be trusted.
-    pub unsafe fn console(rx: Arc<ByteSwap>) -> io::Result<Self> {
-        #[cfg(feature = "external-console")]
-        {
-            let path = std::env::current_exe()?
-                .with_file_name("zyterm-plugins")
-                .join("console/plugin.json");
-            let manifest = Manifest::read(&path)?;
-            unsafe { Self::load(&manifest, "console", rx) }
-        }
-        #[cfg(not(feature = "external-console"))]
-        Self::bind(crate::console::step, "console", rx)
-    }
-
-    fn bind(entry: Entry, kind: &str, rx: Arc<ByteSwap>) -> io::Result<Self> {
+    /// The entry must remain valid and follow the source ABI through stop.
+    pub unsafe fn from_entry(entry: Entry, kind: &str, rx: Arc<ByteSwap>) -> io::Result<Self> {
         let (wake, ready) = sync_channel(1);
         Ok(Self {
             entry,
             state: null_mut(),
-            kind: CString::new(kind).unwrap(),
+            kind: CString::new(kind)?,
             ready,
             ctx: Box::new(Context {
-                wake,
+                signal: Signal {
+                    wake,
+                    ring: Default::default(),
+                },
                 rx,
                 frame: RefCell::default(),
             }),
         })
     }
 
+    /// Route wakes directly to a line before the first call.
+    pub fn notify_with(&mut self, ring: Arc<dyn Fn() + Send + Sync>) {
+        assert!(self.state.is_null());
+        assert!(self.ctx.signal.ring.set(ring).is_ok());
+    }
+
     /// Coalesce host and plugin notifications in the same slot.
     pub fn waker(&self) -> SyncSender<()> {
-        self.ctx.wake.clone()
+        self.ctx.signal.wake.clone()
     }
 
     /// Wait for either side to signal work, optionally until a deadline.
@@ -161,7 +166,7 @@ impl Instance {
         }
     }
 
-    /// Pass a command or advance I/O. Only the worker may call this.
+    /// Pass a command or advance I/O. Keep calls to the same instance exclusive.
     pub fn step(
         &mut self,
         id: u64,

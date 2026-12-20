@@ -9,10 +9,7 @@ use crate::screen::{ScreenCommand, TmuxCommand};
 use rust_i18n::t;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use zyt_serial::{
-    ControlLines, LineHold, LineParams, PortEvent, PortId, PortState, PortSupervisor,
-    SupervisorConfig,
-};
+use zyt_serial::{ControlLines, LineHold, LineParams, PortEvent, PortId, PortState};
 
 impl Session {
     /// Connects to a serial port and follows it by its identity.
@@ -23,38 +20,25 @@ impl Session {
         params: LineParams,
         holds: zyt_serial::LineHolds,
     ) -> Result<()> {
-        self.connect_serial_with(
-            target,
-            path,
-            params,
-            holds,
-            Box::new(zyt_serial::SystemBackend::new()),
-        )
+        self.start_serial(target, path, params, holds, crate::serial::Serial::load()?)
     }
 
-    /// Connects through the given port backend, which lets a test drive a
-    /// device that is not there.
-    pub fn connect_serial_with(
+    pub(super) fn start_serial(
         &mut self,
         target: PortId,
         path: String,
         params: LineParams,
         holds: zyt_serial::LineHolds,
-        backend: Box<dyn zyt_serial::PortBackend>,
+        mut port: crate::serial::Serial,
     ) -> Result<()> {
         self.disconnect();
         self.reset_terminal()?;
-        let mut config = SupervisorConfig::new(target);
-        config.params = params;
-        config.rts = holds.rts;
-        config.dtr = holds.dtr;
-        config.lines_interval = self.lines_interval;
-        config.scan_interval = std::time::Duration::from_millis(20);
-        let supervisor = Arc::new(PortSupervisor::spawn(
-            config,
-            backend,
-            Some(self.link.notify()),
-        )?);
+        let options = serde_json::json!({
+            "target":target, "params":params, "rts":holds.rts, "dtr":holds.dtr,
+            "lines_interval":self.lines_interval
+        });
+        port.open(options, self.link.notify())?;
+        let supervisor = Arc::new(port);
         self.params = params;
         self.driver_line = params;
         self.rts_hold = holds.rts;
@@ -121,19 +105,12 @@ impl Session {
         &mut self,
         target: crate::containers::Target,
         cmd: Vec<String>,
-        ctx: egui::Context,
     ) -> Result<()> {
+        let shown = format!("{} / {}", target.engine, target.name);
+        let session = target.worker;
+        session.open(Some(serde_json::json!({"target":target.id,"cmd":cmd,"columns":self.area.0,"rows":self.area.1})),self.read_buffer.unwrap_or(0),self.link.notify()).map_err(|source|AppError::Plugin{source})?;
         self.disconnect();
         self.reset_terminal()?;
-        let shown = format!("{} / {}", target.engine, target.name);
-        let session = Arc::new(crate::containers::Exec::start(
-            target,
-            cmd,
-            (self.area.0 as u16, self.area.1 as u16),
-            self.read_buffer.unwrap_or(0),
-            self.link.notify(),
-            ctx,
-        )?);
         self.link.attach(Some(session.clone()));
         self.send(ScreenCommand::Wire {
             wire: Some(self.link.screen()),
@@ -153,7 +130,10 @@ impl Session {
         if let Err(error) = &result {
             log::warn!("container exec: {error}")
         }
-        Some((session.started(), result.ok().flatten()))
+        Some((
+            session.state() == ConnectionState::Connected,
+            session.exit_code().map(i64::from),
+        ))
     }
 
     /// Starts a local console.
@@ -318,14 +298,7 @@ impl Session {
         match &self.source {
             Source::None if self.opening_plugin.is_some() => ConnectionState::Opening,
             Source::None => ConnectionState::Idle,
-            Source::Plugin { session, .. } => session.state(),
-            Source::Container { session, .. } => {
-                if session.started() {
-                    ConnectionState::Connected
-                } else {
-                    ConnectionState::Opening
-                }
-            }
+            Source::Plugin { session, .. } | Source::Container { session, .. } => session.state(),
             Source::Console { session, .. } => {
                 if session.is_running() {
                     ConnectionState::Connected
@@ -408,8 +381,9 @@ impl Session {
     pub fn set_read_hold(&mut self, held: bool) -> Result<()> {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.set_read_hold(held)?,
-            Source::Container { session, .. } => session.hold(held),
-            Source::Plugin { session, .. } | Source::Console { session, .. } => session.hold(held),
+            Source::Container { session, .. }
+            | Source::Plugin { session, .. }
+            | Source::Console { session, .. } => session.hold(held),
             Source::None => return Err(AppError::NotConnected),
         }
         self.read_hold = held;
@@ -630,9 +604,7 @@ impl Session {
         }
         self.cell_told = self.cell_size();
         let (columns, rows) = self.area;
-        if let Source::Container { session, .. } = &self.source {
-            session.resize(columns as u16, rows as u16)
-        } else if let Source::Console { session, .. } = &self.source {
+        if let Source::Container { session, .. } | Source::Console { session, .. } = &self.source {
             let _ = session.resize(columns as u16, rows as u16, self.cell_told, None);
         }
     }
@@ -669,10 +641,9 @@ impl Session {
     pub fn pending_output(&self) -> usize {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.status().pending_output,
-            Source::Container { session, .. } => session.pending_output(),
-            Source::Plugin { session, .. } | Source::Console { session, .. } => {
-                session.pending_output()
-            }
+            Source::Container { session, .. }
+            | Source::Plugin { session, .. }
+            | Source::Console { session, .. } => session.pending_output(),
             Source::None => 0,
         }
     }
@@ -700,10 +671,9 @@ impl Session {
         let bytes = self.read_buffer.unwrap_or(0);
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.set_read_buffer(bytes),
-            Source::Container { session, .. } => session.limit(bytes),
-            Source::Plugin { session, .. } | Source::Console { session, .. } => {
-                session.limit(bytes)
-            }
+            Source::Container { session, .. }
+            | Source::Plugin { session, .. }
+            | Source::Console { session, .. } => session.limit(bytes),
             Source::None => {}
         }
     }
@@ -713,8 +683,9 @@ impl Session {
     pub fn waiting_to_be_read(&self) -> (usize, bool) {
         match &self.source {
             Source::Serial { supervisor, .. } => supervisor.read_buffer(),
-            Source::Container { session, .. } => session.buffer(),
-            Source::Plugin { session, .. } | Source::Console { session, .. } => session.buffer(),
+            Source::Container { session, .. }
+            | Source::Plugin { session, .. }
+            | Source::Console { session, .. } => session.buffer(),
             Source::None => (0, false),
         }
     }

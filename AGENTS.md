@@ -39,8 +39,9 @@ RULE binary = the root package `zyterm`
 RULE library_code = crates/* and the native plugin host in src/lib.rs
 RULE plugins.lang = Rust only, including test libraries
 THEN share the binary interface in `plugins/abi.rs` with each cdylib
-RULE plugins.console = `plugins/console`, a cdylib target of the root package
-THEN `external-console` loads it beside the program; plain builds link the same source
+RULE plugins.sources = Rust cdylibs in `plugins/console`, `plugins/containers` and `plugins/serial`
+THEN load only the shipped libraries for these sources from `zyterm-plugins` beside the program
+THEN run `make plugins` before local runs and tests
 RULE plugins.runner = `src/bin/zyt-plugin-test.rs`, the standalone source tests
 REF  docs/plugins.md
 RULE experiments = experiments/*, a workspace member each, none of them depended on
@@ -633,6 +634,7 @@ EX-  `pv -L` in a pipe: the program sees a pipe, not a terminal, so no raw
 THEN a check made by hand this way becomes a test (`RULE test.slow_line`)
 REF  experiments/pty-throttle/README.md
 
+RULE test.terminal = `egui_kittest` only for terminal UI checks
 RULE gui.display : optional — the window run on a display with none attached:
      Xvfb for X11, cage in headless mode for Wayland
 WHY  it is the one way to see what `RULE test.window.limits` names; for the

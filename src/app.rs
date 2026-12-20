@@ -3973,12 +3973,15 @@ impl App {
                 return;
             }
         }
-        if let Some(t) = self.plugins.iter().find(|t| t.failed) {
-            self.menu.notice(format!(
-                "{} — {}",
-                t.name(self.settings.locale.code()),
-                t!("error.plugin")
-            ));
+        if let Some(name) = self
+            .plugins
+            .iter()
+            .find(|t| t.failed)
+            .map(|t| t.name(self.settings.locale.code()))
+            .or_else(|| self.containers.failed())
+        {
+            self.menu
+                .notice(format!("{} — {}", name, t!("error.plugin")));
         }
         let items = crate::ui::connect::items(self);
         if let Err(error) = self.menu.refill(items) {
@@ -4024,7 +4027,7 @@ impl App {
     /// the sources stands — once a second, no oftener — and when the user asks
     /// for it, never on a timer behind a window that is showing none of them.
     pub fn rescan_ports(&mut self) {
-        match zyt_serial::available_ports() {
+        match crate::serial::Serial::discover() {
             Ok(ports) => {
                 let total = ports.len();
                 self.ports = ports.into_iter().filter(|port| port.accessible).collect();
