@@ -15,6 +15,7 @@ Local console as a byte stream.
 | `pending_output()` | what is still queued for the shell; a pty has no driver queue behind it, so only the buffer of this crate counts |
 | `is_running()` | true while the shell runs or output is still buffered |
 | `exit_code()` | the code it ended with |
+| `shutdown_and_wait()` | stop the child and join the workers before releasing the callback context |
 | `default_shell()` | reads `SHELL` or `COMSPEC` |
 
 The buffer is allocated at its size: the reading thread reads only what fits

@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use zyt_bytes::ByteSwap;
 
-/// Callback used to wake the user interface when bytes arrive.
+/// Wake the caller on input, exit or space in the write queue.
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
 
 /// Settings of a local console session.
@@ -134,6 +134,7 @@ pub struct PtySession {
     running: Arc<AtomicBool>,
     code: Arc<Mutex<Option<i32>>>,
     program: String,
+    workers: Vec<std::thread::JoinHandle<()>>,
 }
 
 impl std::fmt::Debug for PtySession {
@@ -190,7 +191,7 @@ impl PtySession {
             })?;
 
         let ready = Readiness::of(&*pair.master);
-        let session = Self {
+        let mut session = Self {
             master: Arc::new(Mutex::new(Some(pair.master))),
             #[cfg(unix)]
             child: Arc::new(Mutex::new(child)),
@@ -202,6 +203,7 @@ impl PtySession {
             running: Arc::new(AtomicBool::new(true)),
             code: Arc::new(Mutex::new(None)),
             program,
+            workers: Vec::with_capacity(2),
         };
 
         #[cfg(windows)]
@@ -217,7 +219,8 @@ impl PtySession {
             }
         })?;
 
-        spawn_thread("zyt-pty-read", {
+        let read = spawn_thread("zyt-pty-read", {
+            let notify = notify.clone();
             #[cfg(unix)]
             let master = session.master.clone();
             let rx = session.rx.clone();
@@ -276,7 +279,8 @@ impl PtySession {
             }
         })?;
 
-        spawn_thread("zyt-pty-write", {
+        session.workers.push(read);
+        let write = spawn_thread("zyt-pty-write", {
             let tx = session.tx.clone();
             let running = session.running.clone();
             move || {
@@ -286,13 +290,22 @@ impl PtySession {
                     if buffer.is_empty() {
                         continue;
                     }
+                    if let Some(notify) = &notify {
+                        notify();
+                    }
                     if writer.write_all(&buffer).is_err() || writer.flush().is_err() {
                         break;
                     }
                 }
             }
-        })?;
-
+        });
+        match write {
+            Ok(write) => session.workers.push(write),
+            Err(error) => {
+                session.shutdown_and_wait();
+                return Err(error);
+            }
+        }
         Ok(session)
     }
 
@@ -385,6 +398,15 @@ impl PtySession {
     /// On Unix the reader checks the status after the output ends.
     pub fn exit_code(&self) -> Option<i32> {
         *self.code.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
+    /// Stop the child and join both workers before releasing the callback context.
+    /// Call from a worker outside the PTY, never from the notify callback.
+    pub fn shutdown_and_wait(&mut self) {
+        let _ = self.shutdown();
+        for thread in self.workers.drain(..) {
+            let _ = thread.join();
+        }
     }
 
     /// Ends the session and waits for nothing.
