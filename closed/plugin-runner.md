@@ -17,3 +17,10 @@ zyt_source_v1. Running it on Windows remains open.
   the new Wire after open succeeds. The test covers a missing library,
   HOLD, partial reads, script handover, counters and reopen.
   An X11 run also checked keyboard input and repaint on Linux.
+
+## Discovery in the window
+
+- 2c0272d runs discovery on the source worker. The menu keeps the selected
+  ID when targets change order. Closing the menu cancels pending scans.
+  The Linux test checks a late reply during a new scan with a live session.
+  An X11 run checked selection and terminal input with the Rust test source.

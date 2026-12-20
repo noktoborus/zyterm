@@ -20,9 +20,8 @@ behavior. They cannot isolate a plugin from the host.
 
 ## Where to resume
 
-The [runner and fixed sources](closed/plugin-runner.md) work on Linux.
-Next add discovery for types with multiple targets. Keep the current
-session during discovery and reject late results on menu close.
+The [runner, fixed sources and discovery](closed/plugin-runner.md) work on Linux.
+Next add general settings, request forms and saved profiles.
 No production source has moved.
 Use the [early timing study](plugins/echo.md) as a baseline only.
 See [Bluetooth](bluetooth.md) and [profiles](profiles.md).
@@ -66,18 +65,12 @@ Each ZYTerm instance owns at most one active plugin instance per source
 type. Docker and Podman can share a library with separate instances.
 The same applies to Bluetooth LE and Classic. Enable types independently.
 
-- On list open, start all enabled types in parallel. Show results as
-  they arrive. Reuse existing instances on refresh.
 - Preserve startup order of `--console`, then the default source, then
   the list. A direct open starts only the requested type. If disabled
   or unavailable, explain why and offer the list. Never silently choose
   another target.
-- Keep one scan per type in flight. Refresh may update the list during
-  a session. Keep selection by stable ID. A late reply from a cancelled
-  scan cannot change a new list.
-- On list close, cancel scans. Keep a selected target while its form
-  or preparation is active. Stop idle instances when they have no list,
-  pending work or session. Wait for their workers to stop before replacement.
+- Keep a selected target while its form or preparation is active.
+  Stop idle instances when they have no list, pending work or session.
 - After a reported startup error, retry on explicit request or the next
   list open. Handle serial device loss inside the live instance.
   See [port retries](port-that-cannot-be-opened.md).
