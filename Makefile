@@ -82,24 +82,27 @@ install:     WANT = build
 install-pgo: FROM = $(PGODIR)
 install-pgo: WANT = build-pgo
 
+SUDO = $(if $(DESTDIR),,sudo)
 install install-pgo:
 	@test -x $(FROM)/zyterm || { echo "run 'make $(WANT)' first: the binaries are taken from $(FROM)"; exit 1; }
 	set -e; for plugin in $(PLUGINS); do \
-		sudo install -Dm755 $(FROM)/examples/libzyt_$$plugin.so $(PLUGINDIR)/$$plugin/libzyt_$$plugin.so; \
-		sudo install -Dm644 plugins/$$plugin/plugin.json $(PLUGINDIR)/$$plugin/plugin.json; \
+		$(SUDO) install -Dm755 $(FROM)/examples/libzyt_$$plugin.so $(PLUGINDIR)/$$plugin/libzyt_$$plugin.so; \
+		$(SUDO) install -Dm644 plugins/$$plugin/plugin.json $(PLUGINDIR)/$$plugin/plugin.json; \
 	done
-	sudo install -Dm755 $(FROM)/zyterm $(BINDIR)/zyterm
-	sudo install -Dm755 $(FROM)/zyt-script $(BINDIR)/zyt-script
-	sudo install -Dm644 assets/$(ID).desktop $(APPDIR)/$(ID).desktop
-	sudo install -Dm644 assets/$(ID).open.desktop $(KIODIR)/$(ID).open.desktop
-	sudo install -Dm644 assets/nautilus/zyterm.py $(NAUTILUSDIR)/zyterm.py
-	sudo install -Dm644 assets/icon.svg $(ICONDIR)/scalable/apps/$(ID).svg
-	sudo install -Dm644 assets/icon.png $(ICONDIR)/256x256/apps/$(ID).png
-	sudo install -Dm644 assets/osc/osc133-bash.sh $(OSCDIR)/osc133-bash.sh
+	$(SUDO) install -Dm755 $(FROM)/zyterm $(BINDIR)/zyterm
+	$(SUDO) install -Dm755 $(FROM)/zyt-script $(BINDIR)/zyt-script
+	$(SUDO) install -Dm644 assets/$(ID).desktop $(APPDIR)/$(ID).desktop
+	$(SUDO) install -Dm644 assets/$(ID).open.desktop $(KIODIR)/$(ID).open.desktop
+	$(SUDO) install -Dm644 assets/nautilus/zyterm.py $(NAUTILUSDIR)/zyterm.py
+	$(SUDO) install -Dm644 assets/icon.svg $(ICONDIR)/scalable/apps/$(ID).svg
+	$(SUDO) install -Dm644 assets/icon.png $(ICONDIR)/256x256/apps/$(ID).png
+	$(SUDO) install -Dm644 assets/osc/osc133-bash.sh $(OSCDIR)/osc133-bash.sh
 	for file in $(SCRIPTS); do \
-		sudo install -Dm644 $$file $(SCRIPTDIR)/$${file#scripts/}; \
+		$(SUDO) install -Dm644 $$file $(SCRIPTDIR)/$${file#scripts/}; \
 	done
+ifeq ($(DESTDIR),)
 	sudo update-desktop-database $(APPDIR) 2>/dev/null || true
+endif
 
 uninstall:
 	for plugin in $(PLUGINS); do \

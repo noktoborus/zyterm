@@ -15,7 +15,7 @@
         packages = libs ++ (with pkgs; [
           rustup sccache pkg-config git cargo-audit cargo-shear python3 pmd cargo-llvm-cov
           tmux socat lrzsz mesa vim ripgrep xorg-server xdotool imagemagick
-          wine64 win.stdenv.cc
+          wine64 win.stdenv.cc actionlint nfpm dpkg rpm
         ]);
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath libs;
         shellHook = ''

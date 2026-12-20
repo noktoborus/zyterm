@@ -1,6 +1,3 @@
-# Builds the program for Linux x86-64, Linux ARM64 and Windows x86-64. A tag
-# v* makes a release of the archives; a run started by hand keeps them as
-# artifacts of the run.
 name: release
 
 on:
@@ -9,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -19,41 +16,54 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-22.04
+            nfpm: x86_64
+            sha256: 2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-22.04-arm
+            nfpm: arm64
+            sha256: d4eee71839e92c68cbd3b101640bad32d2856fc551acae0635be9118e48c9d9c
           - target: x86_64-pc-windows-msvc
             runner: windows-2022
+            conpty: x64
+          - target: aarch64-pc-windows-msvc
+            runner: windows-11-arm
+            conpty: arm64
     runs-on: ${{ matrix.runner }}
     env:
-      NAME: zyterm-${{ github.ref_name }}-${{ matrix.target }}
+      NAME: zyterm-${{ github.ref_type == 'tag' && github.ref_name || github.sha }}-${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Packages
         if: runner.os == 'Linux'
+        env:
+          NFPM_ARCH: ${{ matrix.nfpm }}
+          NFPM_SHA256: ${{ matrix.sha256 }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake pkg-config
+          sudo apt-get install -y --no-install-recommends cmake pkg-config libudev-dev libfontconfig1-dev rpm
+          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm_2.49.0_Linux_$NFPM_ARCH.tar.gz" -o nfpm.tar.gz
+          echo "$NFPM_SHA256  nfpm.tar.gz" | sha256sum -c -
+          tar -xzf nfpm.tar.gz -C "$RUNNER_TEMP" nfpm
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable-${{ matrix.target }}
 
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
 
-      - name: Build
-        if: runner.os == 'Linux'
-        run: cargo build --release --locked --bins --example zyt_console --example zyt_containers --example zyt_serial
-
-      - name: Build the runner
-        if: runner.os == 'Linux'
-        run: cargo build --release --locked --package zyt-script
-
-      - name: Build
-        if: runner.os == 'Windows'
+      - name: Build binaries and source plugins
+        shell: bash
         env:
-          RUSTFLAGS: -C target-feature=+crt-static
-        run: cargo build --release --locked --bins --example zyt_console --example zyt_containers --example zyt_serial
+          RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustc -vV | grep -Fx "host: $TARGET"
+          cargo build --release --locked --bins --example zyt_console --example zyt_containers --example zyt_serial
+          cargo build --release --locked --package zyt-script
 
       # The ConPTY of Windows Terminal goes beside the executable: portable-pty
       # takes a conpty.dll found there before the one of the system, which
@@ -83,29 +93,15 @@ jobs:
             Write-Output "::warning::ConPTY $stable is out; $env:CONPTY_VERSION is pinned"
           }
 
-      # The scripts go beside the executable, which is the first of the four
-      # places a script is looked for: an unpacked archive runs its own
-      # scripts with nothing installed.
-      - name: Package
+      - name: Package Linux tar.gz, RPM and DEB
         if: runner.os == 'Linux'
-        run: |
-          mkdir -p "$NAME/assets" "$NAME/scripts"
-          for plugin in console containers serial; do
-            dir="$NAME/zyterm-plugins/$plugin"
-            mkdir -p "$dir"
-            cp "plugins/$plugin/plugin.json" "target/release/examples/libzyt_$plugin.so" "$dir/"
-            target/release/zyt-plugin-test run "$dir/plugin.json" "plugins/$plugin/scenario.json"
-          done
-          cp README.md LICENSE "$NAME/"
-          cp target/release/zyterm "$NAME/"
-          cp target/release/zyt-script "$NAME/"
-          cp -r assets/* "$NAME/assets/"
-          cp -r scripts/* "$NAME/scripts/"
-          tar -czf "$NAME.tar.gz" "$NAME"
+        run: bash packaging/linux/package.sh "$NAME"
 
-      - name: Package
+      - name: Package Windows ZIP
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          ARCH: ${{ matrix.conpty }}
         run: |
           New-Item -ItemType Directory -Path "$env:NAME\" | Out-Null
           New-Item -ItemType Directory -Path "$env:NAME\assets" | Out-Null
@@ -118,9 +114,9 @@ jobs:
           & .\target\release\zyt-plugin-test.exe run "$env:NAME\zyterm-plugins\console\plugin.json" plugins\console\windows.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item README.md, LICENSE "$env:NAME\"
-          Copy-Item target\release\zyterm.exe "$env:NAME\"
-          Copy-Item conpty\runtimes\win-x64\native\conpty.dll "$env:NAME\"
-          Copy-Item conpty\build\native\runtimes\x64\OpenConsole.exe "$env:NAME\"
+          Copy-Item target\release\zyterm.exe, target\release\zyt-script.exe "$env:NAME\"
+          Copy-Item "conpty\runtimes\win-$env:ARCH\native\conpty.dll" "$env:NAME\"
+          Copy-Item "conpty\build\native\runtimes\$env:ARCH\OpenConsole.exe" "$env:NAME\"
           Copy-Item packaging\windows\LICENSE-conpty "$env:NAME\"
           Copy-Item -Recurse assets\* "$env:NAME\assets\"
           Copy-Item -Recurse scripts\* "$env:NAME\scripts\"
@@ -132,11 +128,15 @@ jobs:
           path: |
             ${{ env.NAME }}.tar.gz
             ${{ env.NAME }}.zip
+            ${{ env.NAME }}.deb
+            ${{ env.NAME }}.rpm
           if-no-files-found: error
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v4
@@ -144,6 +144,9 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: true
           files: |
             *.tar.gz
             *.zip
+            *.deb
+            *.rpm

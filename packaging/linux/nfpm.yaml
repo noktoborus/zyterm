@@ -1,0 +1,28 @@
+name: zyterm
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+maintainer: ZYTerm maintainers <noktoborus@users.noreply.github.com>
+description: Graphical terminal for serial ports, local shells and running containers
+homepage: https://github.com/noktoborus/zyterm
+license: MIT
+contents:
+  - src: usr
+    dst: /usr
+    type: tree
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.35)
+      - libgcc-s1
+      - libfontconfig1
+      - libudev1
+      - libxkbcommon0
+  rpm:
+    depends:
+      - glibc >= 2.35
+      - libgcc
+      - fontconfig
+      - systemd-libs
+      - libxkbcommon
