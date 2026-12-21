@@ -70,6 +70,7 @@ fn bash_says(before: &str, lines: &[&str]) -> Vec<u8> {
     let mut command = portable_pty::CommandBuilder::new("bash");
     command.args(["--norc", "--noprofile", "-i"]);
     command.env("TERM", "xterm-256color");
+    command.env("PS1", "zyt> ");
     let mut child = pair
         .slave
         .spawn_command(command)
@@ -87,28 +88,47 @@ fn bash_says(before: &str, lines: &[&str]) -> Vec<u8> {
         }
     });
 
-    let settle = |receiver: &std::sync::mpsc::Receiver<Vec<u8>>, out: &mut Vec<u8>| {
-        let deadline = Instant::now() + Duration::from_millis(1500);
-        while Instant::now() < deadline {
-            match receiver.recv_timeout(Duration::from_millis(250)) {
-                Ok(chunk) => out.extend_from_slice(&chunk),
-                Err(_) => return,
+    let mut said = Vec::new();
+    let mut cursor = 0;
+    let mut wait_for = |marker: &[u8]| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(at) = said[cursor..]
+                .windows(marker.len())
+                .position(|part| part == marker)
+            {
+                cursor += at + marker.len();
+                return;
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            match receiver.recv_timeout(remaining) {
+                Ok(chunk) if !remaining.is_zero() => said.extend_from_slice(&chunk),
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    panic!(
+                        "bash did not send {:?}, marks: {:?}",
+                        String::from_utf8_lossy(marker),
+                        marks(&said)
+                    );
+                }
             }
         }
     };
 
-    let mut said = Vec::new();
-    settle(&receiver, &mut said);
+    wait_for(b"zyt> ");
     if !before.is_empty() {
-        writeln!(writer, "{before}").expect("the shell is told");
-        settle(&receiver, &mut said);
+        write!(writer, "{before}; ").expect("the shell is told");
     }
     writeln!(writer, ". {}", script_path().display()).expect("the marks are loaded");
-    settle(&receiver, &mut said);
-
+    let mut wait_for_prompt = || {
+        wait_for(b"\x1b]133;A\x07");
+        wait_for(b"\x1b]133;B\x07");
+    };
+    wait_for_prompt();
     for line in lines {
         writeln!(writer, "{line}").expect("the command is typed");
-        settle(&receiver, &mut said);
+        wait_for_prompt();
     }
 
     let _ = child.kill();
@@ -274,4 +294,11 @@ fn loading_the_marks_twice_marks_everything_once() {
         marks.windows(2).all(|pair| pair[0] != pair[1]),
         "the file was loaded twice and wrote a mark twice over: {marks:?}"
     );
+}
+
+/// A slow shell setup must finish before the first command is sent.
+#[test]
+fn a_slow_setup_still_captures_the_first_prompt() {
+    let said = bash_says("sleep 1; PROMPT_COMMAND=true", &["echo one"]);
+    assert_eq!(marks(&said), ["A", "B", "C", "D;0", "A", "B"]);
 }
