@@ -12,7 +12,7 @@
 | [A port that cannot be opened](port-that-cannot-be-opened.md) | Open |
 | [Child processes on window close](process-shutdown.md) | Cleanup chosen. Checks pending. |
 | [Profile settings](profiles.md) | Open |
-| [Terminal scrolling](scrolling.md) | Open |
+| [Terminal scrolling](open/scrolling.md) | Keyboard shortcuts remain open. |
 | [Size](size.md) | Open |
 | [Telnet: the client](telnet-client.md) | Open |
 | [Telnet: the server](telnet-server.md) | Open |
@@ -30,4 +30,5 @@
 
 ## Closed decisions and implemented work
 
+- [Touch scrolling](closed/touch-scrolling.md)
 - [Rust source runner](closed/plugin-runner.md)
