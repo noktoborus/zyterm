@@ -4116,6 +4116,8 @@ impl App {
     /// the device, because it is what every other window of this program is
     /// left with.
     fn handle_keyboard(&mut self, context: &egui::Context) {
+        use egui::gui_zoom::kb_shortcuts::{ZOOM_IN, ZOOM_IN_SECONDARY, ZOOM_OUT, ZOOM_RESET};
+
         self.settle_contexts();
         if self.ui.form.is_some()
             || self.menu.is_open()
@@ -4167,6 +4169,17 @@ impl App {
                     }
                     if key == egui::Key::Escape && self.session.page().selecting {
                         self.leave_selection();
+                        continue;
+                    }
+                    if [ZOOM_IN, ZOOM_IN_SECONDARY, ZOOM_OUT, ZOOM_RESET]
+                        .iter()
+                        .any(|shortcut| {
+                            key == shortcut.logical_key
+                                && modifiers.matches_logically(shortcut.modifiers)
+                        })
+                        && context.options(|options| options.zoom_with_keyboard)
+                    {
+                        taken = true;
                         continue;
                     }
                     self.encode_terminal_key(key, &modifiers, &mut bytes);
