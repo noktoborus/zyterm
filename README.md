@@ -280,7 +280,7 @@ clipboard counts.
 | search | over the screen and the scrollback: four ways of reading the query, case and highlight switches, the current match as the selection |
 | scrollback | a memory budget rather than a line count, because a row costs the full width of the window; a change takes hold without a restart |
 | palettes | the Alacritty colour format, read from `themes/` of the configuration, one for the dark mode and one for the light; `assets/themes` holds two examples |
-| fonts | the ones the system has: the terminal takes a chain of monospaced families, the interface one family of any kind, and what the toolkit ships with stays behind both, so a glyph nothing chosen carries is still drawn |
+| fonts | system fonts for the terminal and interface, with a small font for interface icons |
 | tmux control mode | `tmux -CC` on a console or a line shows the panes of tmux one at a time, each a terminal with a scrollback of its own, takes the keys and follows the size of the window; the session stays on its server after `detach`. The button right of the source names the window or pane shown and opens the menu of tmux: sessions, windows and their panes to switch to, renaming a window, a new window, closing one, detaching; the keys of tmux after `ctrl+b` do the same and more, with a plate of what can be pressed next; a window not shown that rang a bell or asked for a notification is marked there and counted on the button. History above the screen is loaded from tmux on demand, and on a slow line a pane that falls behind may be paused, `RX` saying how far behind and a gap where output was skipped. The tmux on the other end has to be 3.0 or later. On Windows the package carries the ConPTY that lets a console run it (`docs/tmux.md`) |
 
 A run of NUL bytes is drawn as a block — a red frame, the colours of the cell
@@ -529,7 +529,7 @@ setting added later reaches a file written without it.
 
 | tool | the question it answers |
 | --- | --- |
-| `experiments/glyphs` | what the fonts of the toolkit carry |
+| `experiments/glyphs` | glyphs in the icon font |
 | `experiments/keys` | what a terminal sends for a key |
 | `experiments/flood` | what a terminal does as the bytes come faster |
 | `experiments/pty-throttle` | what a terminal and a program do behind a slow serial line |

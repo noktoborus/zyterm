@@ -922,8 +922,7 @@ impl ThemePair {
 ///
 /// They are chosen apart because they are two different jobs: the terminal
 /// wants a font whose every glyph is one cell wide, and the interface wants
-/// one that reads well at small sizes. Nothing named here means the font the
-/// toolkit ships with.
+/// one that reads well at small sizes. An empty choice uses the system default.
 ///
 /// The terminal is a chain rather than one family, because one family is
 /// rarely the whole of what a device prints: the letters come from the font

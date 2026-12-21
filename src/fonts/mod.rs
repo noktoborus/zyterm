@@ -29,10 +29,9 @@
 //! somebody likes to read, and the terminal shows whatever a device sends —
 //! letters, a frame of line drawing, a script of another alphabet — which one
 //! family rarely carries whole. The chain is the order the families are asked
-//! in, and the toolkit's own fonts and the fonts of the locale stand behind all
-//! of them.
+//! in. System fonts cover the remaining glyphs.
 
-use egui::epaint::text::{Blob, FontInsert, FontPriority, InsertFontFamily};
+use egui::epaint::text::Blob;
 use egui::{FontData, FontDefinitions, FontFamily};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -65,65 +64,54 @@ pub fn terminal_family() -> FontFamily {
 /// Name of that family, as the definitions bind it.
 const TERMINAL: &str = "terminal";
 
-/// Puts the chosen families in front of the ones the toolkit draws with.
-///
-/// The terminal is given a chain and not one family: the families stand in the
-/// order they were collected, the first one is the font of the grid and every
-/// one behind it answers for what the ones in front do not carry. The families
-/// the toolkit ships with stay behind all of them, so a glyph nothing chosen
-/// carries is still drawn, and the chain the locale asks for is appended last
-/// for the same reason. A name that names no installed family is written to the
-/// log and otherwise ignored: a font somebody uninstalled must not leave a
-/// window unpainted, and it must not take the place of the family behind it in
-/// the chain either.
-///
-/// The terminal family is bound whether or not a font was chosen for it,
-/// because a family nothing is bound to is a panic the moment a glyph of it is
-/// asked for; with nothing chosen it is the monospaced chain of the toolkit,
-/// which is what the terminal was drawn in before anybody chose anything.
-///
+/// Bind icons only to the interface. System faces follow the user choices.
 pub fn apply(context: &egui::Context, terminal: &[String], interface: Option<&str>) {
-    let terminal: Vec<&str> = terminal
+    let mut definitions = FontDefinitions::empty();
+    let mut grid: Vec<_> = terminal
         .iter()
-        .filter_map(|name| named(Some(name)))
+        .filter_map(|name| chosen(&mut definitions, TERMINAL, Some(name)))
         .collect();
-    let interface = named(interface);
+    let mut ui = vec!["icons".to_owned()];
+    definitions.font_data.insert(
+        "icons".into(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../../assets/icons.ttf"
+        ))),
+    );
+    ui.extend(chosen(&mut definitions, "interface", interface));
 
-    let mut definitions = FontDefinitions::default();
-    let mut chain = definitions
-        .families
-        .get(&FontFamily::Monospace)
-        .cloned()
-        .unwrap_or_default();
-    let mut links = 0;
-    for name in terminal {
-        let Some(key) = chosen(&mut definitions, TERMINAL, Some(name)) else {
-            continue;
-        };
-        chain.insert(links, key);
-        links += 1;
-    }
-    definitions.families.insert(terminal_family(), chain);
-
-    if let Some(key) = chosen(&mut definitions, "interface", interface) {
-        for family in [FontFamily::Proportional, FontFamily::Monospace] {
-            definitions
-                .families
-                .entry(family)
-                .or_default()
-                .insert(0, key.clone());
+    for (chain, key, mono) in [
+        (&mut grid, "monospace", true),
+        (&mut ui, "sans-serif", false),
+    ] {
+        if let Some(data) = installed::system(mono).and_then(face_data) {
+            definitions.font_data.insert(key.into(), Arc::new(data));
+            chain.push(key.into());
         }
     }
 
+    let locale = sys_locale::get_locale().unwrap_or_default();
+    for name in fallback::families(&locale) {
+        if let Some(data) = read(name) {
+            let key = format!("fallback:{name}");
+            definitions.font_data.insert(key.clone(), Arc::new(data));
+            grid.push(key.clone());
+            ui.push(key);
+        }
+    }
+    definitions.families.insert(terminal_family(), grid);
+    definitions
+        .families
+        .insert(FontFamily::Proportional, ui.clone());
+    definitions.families.insert(FontFamily::Monospace, ui);
     context.set_fonts(definitions);
-    add_fallbacks(context);
 }
 
 /// Reads the font a setting names into the definitions and answers by the key
 /// it was written under, which is nothing when nothing was chosen or nothing of
 /// that name is installed.
 fn chosen(definitions: &mut FontDefinitions, job: &str, name: Option<&str>) -> Option<String> {
-    let name = name?;
+    let name = name.filter(|name| !name.is_empty())?;
     let Some(data) = read(name) else {
         log::warn!("no installed family is named {name}");
         return None;
@@ -133,52 +121,14 @@ fn chosen(definitions: &mut FontDefinitions, job: &str, name: Option<&str>) -> O
     Some(key)
 }
 
-/// Appends the fonts of the locale behind everything else.
-///
-/// The built-in fonts of the toolkit carry the Latin and the Cyrillic alphabets
-/// and little else, so a machine whose locale asks for another script needs the
-/// fonts of that script from the system, behind the chosen ones: a glyph is
-/// looked for here only when nothing in front of it has one. The files are
-/// mapped, not read, so a script nobody types costs nothing.
-fn add_fallbacks(context: &egui::Context) {
-    let locale = sys_locale::get_locale().unwrap_or_default();
-    let found: Vec<(&str, FontData)> = fallback::families(&locale)
-        .into_iter()
-        .filter_map(|name| Some((name, read(name)?)))
-        .collect();
-    log::info!(
-        "locale {locale:?}: {} fonts stand behind the chosen ones",
-        found.len()
-    );
-
-    for (name, data) in found {
-        context.add_font(FontInsert {
-            name: format!("fallback:{name}"),
-            data,
-            families: [
-                FontFamily::Proportional,
-                FontFamily::Monospace,
-                terminal_family(),
-            ]
-            .into_iter()
-            .map(|family| InsertFontFamily {
-                family,
-                priority: FontPriority::Lowest,
-            })
-            .collect(),
-        });
-    }
-}
-
-/// The family a setting names, which is nothing when it names nothing.
-fn named(chosen: Option<&str>) -> Option<&str> {
-    chosen.filter(|name| !name.is_empty())
-}
-
 /// The font of one family, mapped from the file it lies in, when the system has
 /// that family (`installed::find`).
 fn read(name: &str) -> Option<FontData> {
-    let face = installed::find(name)?;
+    face_data(installed::find(name)?)
+}
+
+/// Map the file at the face index returned by the system.
+fn face_data(face: installed::Face) -> Option<FontData> {
     Some(FontData::from_blob(mapped(&face.path)?, face.index))
 }
 

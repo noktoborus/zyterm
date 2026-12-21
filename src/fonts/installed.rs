@@ -77,6 +77,27 @@ fn faces_of_families() -> Vec<(String, bool)> {
         .collect()
 }
 
+/// The desktop text face for the grid or the interface.
+#[cfg(target_os = "linux")]
+pub fn system(mono: bool) -> Option<Face> {
+    let family = if mono { "monospace" } else { "sans-serif" };
+    let font = linux::fontconfig()?.find(family, None).ok()?;
+    Some(Face {
+        path: font.path,
+        index: (font.index.unwrap_or(0) & linux::FACE_OF_INDEX) as u32,
+    })
+}
+
+/// The standard Windows faces for the grid and the interface.
+#[cfg(target_os = "windows")]
+pub fn system(mono: bool) -> Option<Face> {
+    if mono {
+        find("Consolas").or_else(|| find("Courier New"))
+    } else {
+        find("Segoe UI")
+    }
+}
+
 /// The face a family is drawn in, when the system has that family.
 ///
 /// A family is several faces, and the one a window wants is the one somebody
@@ -147,7 +168,7 @@ mod linux {
     /// of the system, each read by `read` from the properties named.
     ///
     /// fontconfig that cannot be started or cannot list is a line in the log
-    /// and no faces: the window is drawn in the fonts of the toolkit then.
+    /// and no faces.
     pub fn list<T>(
         family: Option<&str>,
         properties: &[&CStr],
@@ -175,7 +196,7 @@ mod linux {
     }
 
     /// fontconfig, started once with its configuration and its cache.
-    fn fontconfig() -> Option<&'static Fontconfig> {
+    pub(super) fn fontconfig() -> Option<&'static Fontconfig> {
         static FONTCONFIG: OnceLock<Option<Fontconfig>> = OnceLock::new();
         FONTCONFIG
             .get_or_init(|| {

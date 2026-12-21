@@ -1094,9 +1094,9 @@ settings.status_bar_height_unit:
 settings.font:
   en: Fonts
   ru: Шрифты
-settings.font_builtin:
-  en: Built-in
-  ru: Встроенный
+settings.font_system:
+  en: System
+  ru: Системный
 settings.font_terminal:
   en: Terminal
   ru: Терминал

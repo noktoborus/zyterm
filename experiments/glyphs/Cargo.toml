@@ -10,6 +10,3 @@ license.workspace = true
 clap.workspace = true
 egui.workspace = true
 thiserror.workspace = true
-
-[dev-dependencies]
-tempfile.workspace = true

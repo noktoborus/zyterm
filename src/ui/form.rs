@@ -11,6 +11,7 @@
 
 use crate::app::App;
 use crate::ui::access::Named;
+use egui::emath::GuiRounding;
 use rust_i18n::t;
 use std::collections::BTreeMap;
 use zyt_script::{Choice, Field, FieldKind, Form, Value};
@@ -334,7 +335,8 @@ fn text_block(
 ) -> egui::Response {
     let font = egui::TextStyle::Monospace.resolve(ui.style());
     let row = ui.fonts_mut(|fonts| fonts.row_height(&font));
-    let tallest = row * BLOCK_ROWS_MOST as f32 + BLOCK_MARGIN.sum().y;
+    let tallest = row.round_to_pixels(ui.ctx().pixels_per_point()) * BLOCK_ROWS_MOST as f32
+        + BLOCK_MARGIN.sum().y;
     let bar = ui.spacing().scroll.allocated_width();
     let edge = BLOCK_EDGE.sum();
     let written = crate::ui::widgets::written_width(ui, value, VALUE_LEAST, f32::INFINITY);

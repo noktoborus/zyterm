@@ -199,10 +199,7 @@ manager — and `App.attention_asked` keeps it from being sent every frame.
 
 ## Icons
 
-Every icon is a code point in `src/ui/icons.rs`, and a test there asks the
-toolkit whether its fonts carry each one: only two of the fonts egui ships with
-answer the proportional family, so a plausible code point is as likely to be
-drawn as a box. The test asks the charmaps of the family, not
-`Fonts::has_glyph`,
-which answers no for a code point whose first face is the one the replacement
-glyph comes from. `experiments/glyphs` lists what the fonts do carry.
+The interface uses `assets/icons.ttf` for the icons in `src/ui/icons.rs`
+and the file dialog. It contains a subset of John Slegers' emoji-icon-font
+with extra symbols. Its MIT license is in `assets/icons-LICENSE.txt`.
+Run `cargo run -p glyphs` to list the glyphs. The caret uses the text font.

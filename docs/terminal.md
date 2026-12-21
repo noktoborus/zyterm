@@ -382,17 +382,14 @@ they are touched. A file is mapped once while the toolkit holds it, and let go
 when the settings name another font.
 
 ```
-terminal  FontFamily::Name("terminal")  chain of families, first is the grid
-interface Proportional + Monospace      one family
-          ↓ behind both
-          the fonts egui ships with, then fonts::add_fallbacks (locale scripts)
+terminal   chosen chain → system monospace → locale fonts
+interface  icons → chosen family → system sans-serif → locale fonts
 ```
 
-The terminal takes a chain because one family rarely carries everything a device
-prints, and every link must be monospaced. The interface is one family and may
-be any of them: it is prose. The terminal family is always bound, with the
-toolkit's monospaced fonts behind or instead of the choice, because a family
-nothing is bound to panics the first time a glyph is asked for.
+Linux uses fontconfig for the two system defaults. Windows uses Consolas
+or Courier New for the grid and Segoe UI for the interface. The terminal
+never uses the interface icon font. Both egui text families serve the
+interface.
 
 A family is found by its name (`fonts::installed`). On Linux fontconfig
 answers from its cache, so the window opens only the files it draws with.

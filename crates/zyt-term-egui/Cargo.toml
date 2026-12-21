@@ -11,4 +11,5 @@ egui.workspace = true
 zyt-term.workspace = true
 
 [dev-dependencies]
+egui = { workspace = true, features = ["monochrome_emoji_fonts"] }
 egui_kittest.workspace = true

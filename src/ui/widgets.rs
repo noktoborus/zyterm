@@ -318,7 +318,9 @@ mod tests {
     use super::*;
 
     fn context() -> egui::Context {
-        egui::Context::default()
+        let context = egui::Context::default();
+        crate::fonts::apply(&context, &[], None);
+        context
     }
 
     fn input() -> egui::RawInput {

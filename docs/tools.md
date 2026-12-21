@@ -90,7 +90,7 @@ Each experiment answers one question. None of them is a part of the program.
 
 | question | tool |
 | --- | --- |
-| which glyphs the fonts of the toolkit have | `cargo run -p glyphs` |
+| which glyphs the icon font has | `cargo run -p glyphs` |
 | what the terminal sends for a key | `cargo run -p keys` |
 | what a terminal does when the bytes come faster | `cargo run -p flood` |
 | what a sixel payload holds and what it costs | `cargo run -p sixel` |

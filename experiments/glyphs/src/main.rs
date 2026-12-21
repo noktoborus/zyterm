@@ -11,7 +11,7 @@
 //! answers, because that is the shape of the answer: a glyph belongs to a face,
 //! and a face is reached through a family. The glyphs follow.
 //!
-//! Without an argument it lists what egui ships with, family by family. With a
+//! Without an argument it lists the interface icons. With a
 //! path to a font file it lists that file instead, bound to both families and
 //! with nothing behind it, so what comes out is what that one font carries.
 
@@ -29,7 +29,7 @@ use std::sync::Arc;
 #[derive(Debug, Parser)]
 #[command(name = "glyphs", version, about, long_about = None)]
 struct Arguments {
-    /// Font file to list instead of the fonts egui ships with.
+    /// Font file to list instead of the interface icons.
     ///
     /// It is bound to both families with nothing behind it, so the list is
     /// that font and not that font over the fallbacks of the toolkit.
@@ -149,32 +149,28 @@ fn one_font(path: &Path) -> Result<FontDefinitions> {
         path: path.to_path_buf(),
         source,
     })?;
-    let name = face_name(path);
+    Ok(bind(face_name(path), FontData::from_owned(bytes)))
+}
 
+/// Bind one face to both families.
+fn bind(name: String, data: FontData) -> FontDefinitions {
     let mut definitions = FontDefinitions::empty();
-    definitions
-        .font_data
-        .insert(name.clone(), Arc::new(FontData::from_owned(bytes)));
+    definitions.font_data.insert(name.clone(), Arc::new(data));
     for family in [FontFamily::Proportional, FontFamily::Monospace] {
         definitions.families.insert(family, vec![name.clone()]);
     }
-    Ok(definitions)
+    definitions
 }
 
-/// A toolkit whose fonts exist, and nothing else.
-///
-/// One frame is run before the fonts are asked for, because the toolkit builds
-/// them on the first frame and not before it. Nothing is drawn in that frame
-/// and nothing is shown: there is no window, and the texture the frame produced
-/// is dropped with it. A font of one's own is set between two frames, because
-/// what `set_fonts` says is built on the frame after it.
+const ICONS: &[u8] = include_bytes!("../../../assets/icons.ttf");
+
+/// Ask egui about the supplied font or the interface icons.
 fn fonts(definitions: Option<FontDefinitions>) -> egui::Context {
     let context = egui::Context::default();
+    context.set_fonts(
+        definitions.unwrap_or_else(|| bind("icons.ttf".into(), FontData::from_static(ICONS))),
+    );
     frame(&context);
-    if let Some(definitions) = definitions {
-        context.set_fonts(definitions);
-        frame(&context);
-    }
     context
 }
 
@@ -247,7 +243,7 @@ fn frame(context: &egui::Context) {
 fn preamble(loaded: &[Loaded], font: Option<&Path>) -> String {
     let mut text = match font {
         Some(path) => format!("# font: {}\n", path.display()),
-        None => "# fonts: the ones egui ships with\n".to_string(),
+        None => "# fonts: interface icons\n".to_string(),
     };
     text.push_str(&format!("# loaded: {}\n", loaded.len()));
 
@@ -325,41 +321,13 @@ fn write(path: &Path, text: &str) -> Result<()> {
 mod tests {
     use super::*;
 
-    /// A font file to name on the command line, written from a font the toolkit
-    /// carries in itself.
-    ///
-    /// Nothing of the machine is asked for: a font of the platform may be
-    /// anywhere or nowhere, and the question here is what the tool does with a
-    /// file it was handed, not which files exist.
-    fn font_file() -> tempfile::TempPath {
-        let definitions = FontDefinitions::default();
-        let (_, data) = definitions
-            .font_data
-            .iter()
-            .next()
-            .expect("the toolkit ships with a font");
-        let mut file = tempfile::Builder::new()
-            .suffix(".ttf")
-            .tempfile()
-            .expect("a temporary file is made");
-        std::io::Write::write_all(&mut file, data.bytes()).expect("the font is written");
-        file.into_temp_path()
-    }
-
-    /// The fonts egui ships with carry the letters of the alphabet, so a list
-    /// of them that has no `A` in it is a list that asked the wrong question.
     #[test]
-    fn the_fonts_of_the_toolkit_carry_their_letters() {
+    fn icons_cover_the_gear_and_no_ascii_letters() {
         let coverage = coverage(&fonts(None));
-
-        assert!(!coverage.is_empty(), "the toolkit has families");
-        for one in &coverage {
-            assert!(
-                one.glyphs.contains_key(&'A'),
-                "{} carries the capital A",
-                one.family
-            );
-            assert!(!one.faces.is_empty(), "{} is bound to a face", one.family);
+        assert_eq!(coverage.len(), 2);
+        for one in coverage {
+            assert!(one.glyphs.contains_key(&'⚙'));
+            assert!(!one.glyphs.keys().any(char::is_ascii_alphabetic));
         }
     }
 
@@ -383,36 +351,16 @@ mod tests {
         assert!(text.contains("U+0009\t\tHack\n"));
     }
 
-    /// The fonts the toolkit ships with are said before any glyph is, each with
-    /// the families it answers: `Ubuntu-Light` is the face of the proportional
-    /// family the interface is drawn in, so it is in the list and says so.
     #[test]
-    fn the_fonts_of_the_toolkit_are_said_first() {
-        let loaded = loaded(&fonts(None));
-
-        let text = preamble(&loaded, None);
-        assert!(text.starts_with("# fonts: the ones egui ships with\n"));
-        assert!(text.contains(&format!("# loaded: {}\n", loaded.len())));
-
-        let ubuntu = loaded
-            .iter()
-            .find(|one| one.name.contains("Ubuntu"))
-            .expect("the toolkit ships with Ubuntu-Light");
-        assert!(
-            ubuntu
-                .families
-                .iter()
-                .any(|family| family == "Proportional"),
-            "it answers the proportional family"
-        );
-        assert!(text.contains(&format!("#   {}\t", ubuntu.name)));
+    fn the_preamble_names_the_icon_font() {
+        let text = preamble(&loaded(&fonts(None)), None);
+        assert!(text.contains("# loaded: 1\n"));
+        assert!(text.contains("#   icons.ttf\t"));
     }
 
-    /// A font of one's own is the only one loaded, and it answers both families
-    /// of the toolkit, because nothing is left behind it to answer for it.
     #[test]
     fn a_font_of_ones_own_is_the_only_one_loaded() {
-        let path = font_file();
+        let path = PathBuf::from("../../assets/icons.ttf");
         let definitions = one_font(&path).expect("the font file is there");
 
         let loaded = loaded(&fonts(Some(definitions)));

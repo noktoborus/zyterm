@@ -1,21 +1,4 @@
 //! Icons of the interface, one code point each.
-//!
-//! egui draws with the fonts it ships with, and a code point none of them
-//! carries becomes a box on the screen. Three of those fonts answer the
-//! proportional family the interface is drawn in — Ubuntu-Light,
-//! NotoEmoji-Regular and emoji-icon-font — so the set of icons to choose from is
-//! small and worth keeping in one place. The test at the bottom walks it: an
-//! icon no font carries fails the suite instead of reaching a window.
-//!
-//! Which code points there are to choose from is what `experiments/glyphs`
-//! writes down — `cargo run -p glyphs` — so an icon is taken from that list
-//! rather than guessed at and tried.
-//!
-//! The test asks the charmaps of the family, the way that tool does, and not
-//! `Fonts::has_glyph`: that one answers no for every code point whose first
-//! face in the chain is also the face the toolkit takes its replacement glyph
-//! from, which in the proportional family is NotoEmoji-Regular. A magnifier and
-//! a check mark are both in it, and both were called missing.
 
 /// Settings, the gear.
 pub const SETTINGS: &str = "\u{2699}";
@@ -81,9 +64,6 @@ pub const ELLIPSIS: &str = "\u{2026}";
 /// The commands a shell marked, the arrow turning back on itself.
 pub const HISTORY: &str = "\u{21ba}";
 /// A region picked out of the grid, the square inside a square.
-///
-/// `emoji-icon-font` carries it, which is what the test below asks about: the
-/// proportional family is where an icon of the status bar is drawn.
 pub const SELECTION: &str = "\u{25a3}";
 /// The stream of the session held by a program of this side, the chains.
 pub const CAPTURED: &str = "\u{26d3}";
@@ -102,11 +82,6 @@ pub const WARNING: &str = "\u{26a0}";
 /// The plate of what the lines and the data have been doing, the bar chart.
 pub const SIGNALS: &str = "\u{1f4ca}";
 /// How far back a span of time reaches, the left triangle.
-///
-/// The same code point as [`BACK`], because it is the same shape saying the same
-/// thing in another place: what lies that way is what came before. A plain arrow
-/// would say it better, and `U+2190` is in no font of the proportional family —
-/// `cargo run -p glyphs` says only Hack carries it, and Hack answers Monospace.
 pub const EARLIER: &str = "\u{23f4}";
 
 /// The plate a command of several lines is written in, the memo.
@@ -123,73 +98,55 @@ pub const BLOCK: &str = "\u{1f4dd}";
 pub const CARET: &str = "^";
 
 /// tmux in control mode: a square cut in four, as tmux shows its panes.
-/// `emoji-icon-font` carries it in both families, so the proportional one of a
-/// button draws it.
 pub const TMUX: &str = "\u{229e}";
 
 /// A session of tmux in its menu: two windows, one over the other.
-/// `emoji-icon-font` carries it; `⧉`, the same picture, no font of egui has.
 pub const SESSION: &str = "\u{1f5d7}";
 /// A window of tmux in its menu: a window with its title bar.
-/// `emoji-icon-font` carries it.
 pub const WINDOW: &str = "\u{1f5d6}";
 /// A pane of tmux in its menu: a square cut in two, a part of `TMUX`.
-/// `emoji-icon-font` carries it.
 pub const PANE: &str = "\u{229f}";
 
-/// A window of tmux calling with a bell, the bell. `NotoEmoji-Regular` and
-/// `emoji-icon-font` carry it, the faces of `TMUX`.
+/// A window that rang the bell.
 pub const BELL: &str = "\u{1f514}";
 /// A window of tmux calling with a notification, the envelope.
 pub const NOTE: &str = "\u{2709}";
 
-/// Every icon, for the test that the fonts carry them all.
+/// The microfont covers these icons. The caret is ordinary text.
 #[cfg(test)]
 pub const ALL: &[&str] = &[
     SETTINGS, ADD, REMOVE, COPY, RESTART, REFRESH, CLOSE, BACK, TRUSTED, UNTRUSTED, FOLDER, TO, UP,
-    DOWN, CASE, WORD, REGEX, HIGHLIGHT, ELLIPSIS, HISTORY, CAPTURED, MOUSE, SEARCH, TASKS, LOG,
-    EDIT, WARNING, SIGNALS, EARLIER, SELECTION, BLOCK, CARET, TMUX, BELL, SESSION, WINDOW, PANE,
-    NOTE,
+    DOWN, LITERAL, FUZZY, CURRENT, CASE, WORD, REGEX, HIGHLIGHT, ELLIPSIS, HISTORY, CAPTURED,
+    MOUSE, SEARCH, TASKS, LOG, EDIT, WARNING, SIGNALS, EARLIER, SELECTION, BLOCK, TMUX, BELL,
+    SESSION, WINDOW, PANE, NOTE,
 ];
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The icons of a list that no face of the family has a glyph for.
-    ///
-    /// The charmaps of the family are asked, one code point at a time, which is
-    /// the question `experiments/glyphs` answers as well.
-    fn missing<'a>(family: egui::FontFamily, icons: &'a [&'a str]) -> Vec<&'a str> {
-        let context = egui::Context::default();
-        let mut output = context.run_ui(egui::RawInput::default(), |_| {});
-        output.textures_delta.clear();
-
-        context.fonts_mut(move |fonts| {
-            let carried = fonts.characters(&family).clone();
-            icons
-                .iter()
-                .copied()
-                .filter(|icon| icon.chars().any(|point| !carried.contains_key(&point)))
-                .collect()
-        })
-    }
-
-    #[test]
-    fn every_icon_is_in_the_fonts_the_toolkit_ships_with() {
-        let missing = missing(egui::FontFamily::Proportional, ALL);
-
+#[test]
+fn icons_lead_only_the_interface_families() {
+    use egui::FontFamily;
+    let mut window = crate::ui::window_tests::window();
+    let app = window.harness.state_mut();
+    app.settings.fonts.interface = Some("missing family".into());
+    app.mark_fonts_dirty();
+    window.harness.run_steps(3);
+    assert!(window.shows(&rust_i18n::t!("command.search.open")));
+    window.harness.ctx.fonts_mut(|fonts| {
+        let grid = crate::fonts::terminal_family();
         assert!(
-            missing.is_empty(),
-            "no font of the toolkit carries these: {missing:?}"
+            !fonts.definitions().families[&grid]
+                .iter()
+                .any(|name| name == "icons")
         );
-    }
-
-    /// A code point nothing carries is what the test is for, so it says so.
-    #[test]
-    fn a_code_point_no_font_carries_is_named() {
-        let missing = missing(egui::FontFamily::Proportional, &["\u{e000}"]);
-
-        assert_eq!(missing, ["\u{e000}"]);
-    }
+        for family in [FontFamily::Proportional, FontFamily::Monospace] {
+            assert_eq!(fonts.definitions().families[&family][0], "icons");
+            let chars = fonts.characters(&family);
+            for icon in ALL {
+                let point = icon.chars().next().unwrap();
+                assert!(chars[&point].iter().any(|name| name == "icons"), "{icon}");
+            }
+            for point in "AaЯя^".chars() {
+                assert!(chars[&point].iter().all(|name| name != "icons"));
+            }
+        }
+    });
 }

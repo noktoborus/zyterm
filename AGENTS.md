@@ -341,22 +341,9 @@ EX-  a protocol of the product written in Rust and reachable only by rebuilding
 REF  docs/scripts.md
 REF  scripts/README.md
 
-RULE icon.glyph : an icon is a code point the fonts of egui carry, declared in src/ui/icons.rs
-WHY  a code point no font carries is drawn as a box
-THEN add it to `icons::ALL`; the test there asks the toolkit and fails if no font has it
-EX+  pub const SETTINGS: &str = "\u{2699}";
-EX-  "\u{2714}", a check mark no default font carries
-REF  src/ui/icons.rs
-
-RULE icon.search : an icon is picked from `cargo run -p glyphs`, never guessed at
-WHY  the set the fonts of the toolkit carry is small and unobvious, and asking
-     `Fonts::has_glyph` instead answers no for a code point whose first face is
-     the one the replacement glyph comes from — it called the magnifier and the
-     check mark missing while both are there
-THEN read the list the tool writes and take a code point that stands in it, with
-     the face that carries it
-EX+  U+1F50D, the line of the list that says NotoEmoji-Regular carries it
-EX-  dropping a code point because `has_glyph` said no
+RULE icon.glyph : declare each interface icon in src/ui/icons.rs
+THEN add it to `icons::ALL` and check its glyph in assets/icons.ttf
+RULE icon.search = `cargo run -p glyphs` lists the icon font
 REF  experiments/glyphs/README.md
 
 RULE log.lang = english, through the `log` crate

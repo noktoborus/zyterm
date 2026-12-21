@@ -486,7 +486,7 @@ fn terminal_themes(
 ///
 /// The terminal is a chain and the interface one family. A terminal shows
 /// whatever a device sends, and one family rarely carries all of it, so the
-/// families collected here are asked in turn and the toolkit's own fonts stand
+/// families collected here are asked in turn and system fonts stand
 /// behind them. The interface is prose of this program and is read in one font.
 ///
 /// All of it stands in one grid, the chain included: the name of a family, the
@@ -554,9 +554,7 @@ fn fonts(ui: &mut egui::Ui, settings: &mut crate::config::Settings, app: &mut Ap
 /// frame the settings stand: what it shows is what was chosen, and choosing is
 /// where the fonts of the machine are looked at.
 ///
-/// Nothing collected is the font of the toolkit, which is what the terminal was
-/// drawn in before anybody collected anything, and the block says so in that
-/// one row rather than standing empty.
+/// An empty chain uses the system monospace font.
 fn terminal_chain(ui: &mut egui::Ui, app: &mut App, chain: &mut Vec<String>) -> bool {
     let mut moved: Option<(usize, usize)> = None;
     let mut removed: Option<usize> = None;
@@ -565,7 +563,7 @@ fn terminal_chain(ui: &mut egui::Ui, app: &mut App, chain: &mut Vec<String>) -> 
     ui.label(t!("settings.font_terminal"))
         .on_hover_text(t!("settings.font_terminal_hint"));
     if chain.is_empty() {
-        ui.label(egui::RichText::new(t!("settings.font_builtin")).weak());
+        ui.label(egui::RichText::new(t!("settings.font_system")).weak());
         ui.end_row();
     }
 
@@ -628,7 +626,7 @@ fn terminal_chain(ui: &mut egui::Ui, app: &mut App, chain: &mut Vec<String>) -> 
 /// It fills a row of the grid of the fonts and ends no row itself, so the
 /// caller decides what else stands on that row.
 ///
-/// What it shows is the family in use, or the name of the built-in font when
+/// What it shows is the family in use, or the name of the system font when
 /// none was chosen; the list itself is the menu the row opens. A family the
 /// system no longer has is still named here while it is the chosen one, instead
 /// of quietly becoming something else.
@@ -638,7 +636,7 @@ fn interface_choice(ui: &mut egui::Ui, app: &mut App) {
         .fonts
         .interface
         .clone()
-        .unwrap_or_else(|| t!("settings.font_builtin").to_string());
+        .unwrap_or_else(|| t!("settings.font_system").to_string());
 
     ui.label(t!("settings.font_interface"))
         .on_hover_text(t!("settings.font_interface_hint"));

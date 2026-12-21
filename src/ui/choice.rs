@@ -252,7 +252,7 @@ fn theme_items(app: &mut App, dark: bool) -> Vec<MenuItem> {
         .collect()
 }
 
-/// Every family the system has, with the built-in font first.
+/// Every family the system has, with the system font first.
 ///
 /// All of them are offered and not the monospaced ones alone: the interface is
 /// prose — the names of the settings, their hints, the words on the buttons —
@@ -266,7 +266,7 @@ fn font_items(app: &mut App) -> Vec<MenuItem> {
     let installed: Vec<crate::fonts::Family> = app.font_families().to_vec();
 
     let mut items = vec![
-        MenuItem::new(prefix.clone(), t!("settings.font_builtin")).detail(mark(current.is_none())),
+        MenuItem::new(prefix.clone(), t!("settings.font_system")).detail(mark(current.is_none())),
     ];
 
     if let Some(name) = current.as_ref()
