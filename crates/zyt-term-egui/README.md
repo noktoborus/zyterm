@@ -182,8 +182,10 @@ page.
 | drag held at the top or the bottom edge | the page creeps there, and the lines that arrive join the selection |
 | `ctrl` + press | rectangle, and on a link it opens it |
 | `ctrl+shift+alt` + press | rectangle, taken from a program reading the mouse |
-| `shift` + press | moves the end of the selection; the start stays |
-| held finger | selects the word, then adds what it moves over |
+| `shift` + press | moves the nearest end of the selection |
+| held finger | selects the word under it |
+| finger drag | scrolls like the wheel, including while a selection stands |
+| tap while selected | moves the nearest end of the selection |
 | middle button | reports a paste request |
 | right button held | scrolls, text following the pointer |
 | right button in place | asks for a menu |
@@ -196,8 +198,10 @@ The press count is counted here, on the press, because the toolkit decides a
 double click on the release, after the drag has begun. Either `Alt` counts,
 because `AltGr` is not reported as `Alt` where a layout has a third level.
 
-A held finger is reported by the toolkit where a right click is, with the drag
-taken away, so the selection reads `long_touched` and the pointer position.
+The widget tracks a finger from its touch events. The toolkit reports when
+a finger has been held. A second finger cancels single-finger input so the
+caller can handle a pinch. A tap reports a mouse click when a program reads
+the mouse and no selection stands.
 
 A selection reaches what is on the page and nothing else, so a pointer held
 against the top or the bottom of the view asks for the line beyond it. The band

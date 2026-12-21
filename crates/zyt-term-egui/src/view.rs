@@ -509,7 +509,7 @@ impl<'a> TerminalView<'a> {
         });
     }
 
-    /// Draws the widget and handles mouse input.
+    /// Draws the widget and handles mouse and touch input.
     pub fn show(mut self, ui: &mut Ui) -> (egui::Response, TerminalOutput) {
         let mut output = TerminalOutput::default();
         let cell = self.font.cell_size(ui.ctx());
@@ -556,7 +556,10 @@ impl<'a> TerminalView<'a> {
                 .map(|(track, _)| ui.rect_contains_pointer(track))
                 .unwrap_or(false);
         let pinching = ui.input(|input| input.multi_touch().is_some());
-        if !on_scrollbar && !pinching {
+        let touch = crate::touch::read(ui, &response, on_scrollbar, pinching, cell.y);
+        if let Some(touch) = touch {
+            self.handle_touch(ui, response.id, touch, origin, cell, &mut output);
+        } else if !on_scrollbar && !pinching {
             output.above_top_pressed = above
                 && response.clicked()
                 && response
@@ -781,34 +784,10 @@ impl<'a> TerminalView<'a> {
                             output.bytes.extend(bytes);
                         }
                     }
-                } else if modes.mouse_report && modes.alt_screen {
-                    let button = if lines > 0 {
-                        MouseButton::WheelUp
-                    } else {
-                        MouseButton::WheelDown
-                    };
-                    if let Some((column, row)) = position {
-                        for _ in 0..lines.abs().min(5) {
-                            if let Some(bytes) = encode_mouse(
-                                button,
-                                true,
-                                column,
-                                row,
-                                zyt_term::Modifiers::default(),
-                                modes,
-                            ) {
-                                output.bytes.extend(bytes);
-                            }
-                        }
-                    }
                 } else {
-                    self.scroll_wheel(ui, response.id, lines, output);
+                    self.scroll_lines(ui, response.id, lines, position, output);
                 }
             }
-        }
-
-        if self.touch_selection(ui, response, position, output) {
-            return;
         }
 
         let Some((column, row)) = position else {
@@ -953,64 +932,52 @@ impl<'a> TerminalView<'a> {
             .unwrap_or_default()
     }
 
-    /// Selects with a finger held still on the text, and answers whether the
-    /// finger is doing that now.
-    ///
-    /// Holding is how a touch screen asks for what a pointer asks for by
-    /// pressing and dragging. The toolkit calls it a long touch, and it does
-    /// two things with it: it takes the drag away — a finger that has been held
-    /// is not dragging any more — and it reports it where a right click is
-    /// reported. Neither is what a terminal wants, so the selection is carried
-    /// here: the word under the finger is taken when the hold is recognised,
-    /// and what the finger moves over after that is added to it, read from
-    /// where the pointer is rather than from a drag that is not there.
-    ///
-    /// It is a finger and nothing else. A long touch is a right click to the
-    /// toolkit, and the right button held on this widget drags the page: a
-    /// selection that took the toolkit at its word would begin under a pointer
-    /// that is scrolling. `Response::long_touched` is the one answer that says
-    /// a finger and not a button.
-    ///
-    /// The word and not the character, because a finger covers several of them
-    /// and what somebody holds a finger on is a word.
-    fn touch_selection(
+    fn handle_touch(
         &mut self,
         ui: &Ui,
-        response: &egui::Response,
-        position: Option<(usize, usize)>,
+        id: egui::Id,
+        touch: crate::touch::Action,
+        origin: egui::Pos2,
+        cell: Vec2,
         output: &mut TerminalOutput,
-    ) -> bool {
-        let id = response.id.with("touch_selection");
-        let selecting = ui.data_mut(|data| data.get_temp::<bool>(id).unwrap_or(false));
-
-        if !selecting {
-            let Some((column, row)) = position else {
-                return false;
-            };
-            if self.modes().mouse_report || !response.long_touched() {
-                return false;
-            }
-
-            output
+    ) {
+        use crate::touch::Action;
+        let position = |pointer| grid_position(pointer, origin, cell, self.size());
+        match touch {
+            Action::Hold(pointer) => output
                 .commands
-                .push(select_start(SelectionKind::Semantic, (column, row)));
-            ui.data_mut(|data| data.insert_temp(id, true));
-            return true;
+                .push(select_start(SelectionKind::Semantic, position(pointer))),
+            Action::Tap(pointer) if self.content.selecting => output
+                .commands
+                .extend([select_extend(position(pointer)), Command::Copy]),
+            Action::Tap(pointer) if self.modes().mouse_report => {
+                let (column, row) = position(pointer);
+                for pressed in [true, false] {
+                    if let Some(bytes) = encode_mouse(
+                        MouseButton::Left,
+                        pressed,
+                        column,
+                        row,
+                        zyt_term::Modifiers::default(),
+                        self.modes(),
+                    ) {
+                        output.bytes.extend(bytes);
+                    }
+                }
+            }
+            Action::Tap(pointer) if pointer.y < origin.y => {
+                output.above_top_pressed = crate::above::standing(ui, id.with("above_top"));
+            }
+            Action::Copy => output.commands.push(Command::Copy),
+            Action::Scroll(lines, pointer) if lines != 0 => {
+                if self.content.selecting {
+                    self.scroll_wheel(ui, id, lines, output);
+                } else {
+                    self.scroll_lines(ui, id, lines, Some(position(pointer)), output);
+                }
+            }
+            _ => {}
         }
-
-        let holding = ui.input(|input| input.any_touches() && input.pointer.primary_down());
-        if let Some((column, row)) = position
-            && holding
-        {
-            output.commands.push(Command::SelectUpdate { column, row });
-            return true;
-        }
-
-        // The finger is up, and with it goes the last thing the toolkit says
-        // about where it was: the selection is finished where it stood.
-        ui.data_mut(|data| data.remove_temp::<bool>(id));
-        output.commands.push(Command::Copy);
-        true
     }
 
     /// Scrolls the page by the right button held down and the pointer moved.
@@ -1052,6 +1019,42 @@ impl<'a> TerminalView<'a> {
             output.commands.push(Command::Scroll(lines));
         }
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    }
+
+    /// Gives scroll steps to a full-screen program that reads the mouse.
+    fn scroll_lines(
+        &mut self,
+        ui: &Ui,
+        id: egui::Id,
+        lines: i32,
+        position: Option<(usize, usize)>,
+        output: &mut TerminalOutput,
+    ) {
+        let modes = self.modes();
+        if !modes.mouse_report || !modes.alt_screen {
+            self.scroll_wheel(ui, id, lines, output);
+            return;
+        }
+
+        let button = if lines > 0 {
+            MouseButton::WheelUp
+        } else {
+            MouseButton::WheelDown
+        };
+        if let Some((column, row)) = position {
+            for _ in 0..lines.abs().min(5) {
+                if let Some(bytes) = encode_mouse(
+                    button,
+                    true,
+                    column,
+                    row,
+                    zyt_term::Modifiers::default(),
+                    modes,
+                ) {
+                    output.bytes.extend(bytes);
+                }
+            }
+        }
     }
 
     /// Scrolls by the wheel, onto row −1 past the top while the caller gives
@@ -1700,7 +1703,7 @@ struct ClickRun {
 /// pointer moved slowly moves by a fraction of a line a frame, and a fraction
 /// rounded to nothing every time is a page that never moves. Positive is
 /// towards what stood above, which is where a page pulled down goes.
-fn dragged_lines(carried: f32, moved: f32, cell_height: f32) -> (i32, f32) {
+pub(crate) fn dragged_lines(carried: f32, moved: f32, cell_height: f32) -> (i32, f32) {
     if cell_height <= 0.0 {
         return (0, carried);
     }
@@ -2782,14 +2785,8 @@ mod tests {
         }
     }
 
-    /// A finger held still on the text selects the word under it, and lifting
-    /// it hands that word to the caller.
-    ///
-    /// The toolkit answers a held finger where it answers a right click and
-    /// takes the drag away from it, so neither of those is what this is read
-    /// from: `long_touched` says a finger and the pointer says where it is.
     #[test]
-    fn a_finger_held_on_the_text_selects_the_word_under_it() {
+    fn a_finger_selects_on_hold_adjusts_on_tap_and_scrolls_on_drag() {
         let context = egui::Context::default();
         let mut terminal = Terminal::new(zyt_term::TerminalConfig {
             columns: 40,
@@ -2800,86 +2797,132 @@ mod tests {
         let mut content = Snapshot::new();
         let mut cache = crate::cache::TerminalCache::new();
 
-        // Every cell of every row is part of one word, so a press anywhere on
-        // the page is answered with the same word whatever a cell measures.
-        for _ in 0..6 {
-            terminal.feed(b"abcdefghijabcdefghijabcdefghijabcdefghij");
+        let word = "abcdefghijabcdefghijabcdefghijabcdefghij";
+        for _ in 0..16 {
+            terminal.feed(word.as_bytes());
             terminal.feed(b"\r\n");
         }
 
+        terminal.feed(b"\x1b[?1000h\x1b[?1006h");
         let at = egui::pos2(30.0, 20.0);
-        let _ = frame_at(
-            &context,
-            &mut terminal,
-            &mut content,
-            &mut cache,
-            vec![egui::Event::PointerMoved(at)],
-            0.0,
-        );
-        let _ = frame_at(
-            &context,
-            &mut terminal,
-            &mut content,
-            &mut cache,
+        let far = egui::pos2(65.0, 20.0);
+        let down = egui::pos2(30.0, 70.0);
+        let primary = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let start = |pos| {
             vec![
-                finger(egui::TouchPhase::Start, at),
-                egui::Event::PointerMoved(at),
-                egui::Event::PointerButton {
-                    pos: at,
-                    button: egui::PointerButton::Primary,
-                    pressed: true,
-                    modifiers: egui::Modifiers::default(),
-                },
-            ],
-            0.1,
-        );
-
-        for step in 1..20 {
-            let _ = frame_at(
+                finger(egui::TouchPhase::Start, pos),
+                egui::Event::PointerMoved(pos),
+                primary(pos, true),
+            ]
+        };
+        let end = |pos| {
+            vec![
+                finger(egui::TouchPhase::End, pos),
+                primary(pos, false),
+                egui::Event::PointerGone,
+            ]
+        };
+        let mut frame = |events, time| {
+            frame_at(
                 &context,
                 &mut terminal,
                 &mut content,
                 &mut cache,
-                vec![finger(egui::TouchPhase::Move, at)],
-                0.1 + step as f64 * 0.1,
-            );
-            if terminal.selected_text().is_some() {
-                break;
-            }
-        }
+                events,
+                time,
+            )
+        };
 
-        assert_eq!(
-            terminal.selected_text().as_deref(),
-            Some("abcdefghijabcdefghijabcdefghijabcdefghij"),
-            "the word under the finger is taken"
+        frame(vec![egui::Event::PointerMoved(at)], 0.0);
+        let click = frame(start(at).into_iter().chain(end(at)).collect(), 0.05);
+        assert!(click.bytes.ends_with(b"m"));
+        assert!(click.bytes.contains(&b'M'));
+
+        frame(start(at), 0.1);
+        let held = frame(vec![], 1.0);
+        assert!(held.commands.iter().any(|command| matches!(
+            command,
+            Command::SelectStart {
+                kind: SelectionKind::Semantic,
+                ..
+            }
+        )));
+        assert!(frame(end(at), 1.1).commands.contains(&Command::Copy));
+
+        let tapped = frame(start(far).into_iter().chain(end(far)).collect(), 1.2);
+        assert!(
+            tapped
+                .commands
+                .iter()
+                .any(|command| matches!(command, Command::SelectExtend { .. }))
         );
 
-        let output = frame_at(
-            &context,
-            &mut terminal,
-            &mut content,
-            &mut cache,
+        frame(start(at), 1.4);
+        let held_again = frame(vec![], 2.3);
+        assert!(
+            held_again
+                .commands
+                .iter()
+                .any(|command| matches!(command, Command::SelectStart { .. }))
+        );
+        let moved = frame(
             vec![
-                finger(egui::TouchPhase::End, at),
-                egui::Event::PointerButton {
-                    pos: at,
-                    button: egui::PointerButton::Primary,
-                    pressed: false,
-                    modifiers: egui::Modifiers::default(),
-                },
-                egui::Event::PointerGone,
+                finger(egui::TouchPhase::Move, down),
+                egui::Event::PointerMoved(down),
             ],
-            2.2,
+            2.4,
+        );
+        assert!(moved.commands.iter().any(|command| matches!(command,
+            Command::Scroll(lines) if *lines > 0)));
+        assert!(!moved.commands.iter().any(|command| matches!(
+            command,
+            Command::SelectStart { .. }
+                | Command::SelectUpdate { .. }
+                | Command::SelectExtend { .. }
+                | Command::SelectClear
+        )));
+        let released = frame(end(down), 2.5);
+        assert!(!released.commands.contains(&Command::Copy));
+
+        let pinch = |phase| egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(2),
+            phase,
+            pos: far,
+            force: None,
+        };
+        frame(start(at), 2.6);
+        frame(vec![pinch(egui::TouchPhase::Start)], 2.7);
+        let pinched = frame(
+            vec![
+                finger(egui::TouchPhase::Move, down),
+                egui::Event::PointerMoved(down),
+            ],
+            2.8,
+        );
+        assert!(
+            !pinched
+                .commands
+                .iter()
+                .any(|command| matches!(command, Command::Scroll(_)))
+        );
+        frame(vec![pinch(egui::TouchPhase::End)], 2.9);
+        let after_pinch = frame(end(down), 3.0);
+        assert!(
+            !after_pinch.commands.iter().any(|command| matches!(
+                command,
+                Command::Scroll(_) | Command::SelectExtend { .. }
+            ))
         );
 
         assert!(
-            output.commands.contains(&Command::Copy),
-            "and lifting the finger asks for it"
-        );
-        assert_eq!(
-            terminal.selected_text().as_deref(),
-            Some("abcdefghijabcdefghijabcdefghijabcdefghij"),
-            "which is the word it was held on and what it moved over"
+            terminal.selected_text().is_some(),
+            "the selection survives the drag"
         );
     }
 

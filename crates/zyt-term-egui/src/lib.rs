@@ -17,6 +17,7 @@ mod picture;
 mod resize;
 mod scrollbar;
 mod theme;
+mod touch;
 mod view;
 mod wheel;
 
