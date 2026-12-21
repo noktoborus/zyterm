@@ -1819,7 +1819,7 @@ dependencies = [
 
 [[package]]
 name = "flood"
-version = "2.0.0"
+version = "2.0.1"
 
 [[package]]
 name = "fnv"
@@ -2185,7 +2185,7 @@ dependencies = [
 
 [[package]]
 name = "glyphs"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "clap",
  "egui",
@@ -2842,7 +2842,7 @@ dependencies = [
 
 [[package]]
 name = "keys"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "crossterm",
  "ratatui",
@@ -4277,7 +4277,7 @@ checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
 name = "ptry-driver"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "filedescriptor",
  "portable-pty",
@@ -4288,7 +4288,7 @@ dependencies = [
 
 [[package]]
 name = "pty-throttle"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "clap",
  "rustix 1.1.4",
@@ -4859,7 +4859,7 @@ dependencies = [
 
 [[package]]
 name = "serial-driver"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "libc",
  "log",
@@ -5032,7 +5032,7 @@ checksum = "8ee5873ec9cce0195efcb7a4e9507a04cd49aec9c83d0389df45b1ef7ba2e649"
 
 [[package]]
 name = "sixel"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "crossterm",
  "sixel-image",
@@ -5493,7 +5493,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tmux-cc"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "crossterm",
  "ptry-driver",
@@ -7328,14 +7328,14 @@ dependencies = [
 
 [[package]]
 name = "zyt-bytes"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "zyt-config"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "directories",
  "serde",
@@ -7346,7 +7346,7 @@ dependencies = [
 
 [[package]]
 name = "zyt-files"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "gethostname",
  "mime_guess",
@@ -7356,7 +7356,7 @@ dependencies = [
 
 [[package]]
 name = "zyt-keymux"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "nucleo-matcher",
  "serde",
@@ -7366,7 +7366,7 @@ dependencies = [
 
 [[package]]
 name = "zyt-script"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -7393,7 +7393,7 @@ dependencies = [
 
 [[package]]
 name = "zyt-term"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "alacritty_terminal",
  "image",
@@ -7406,7 +7406,7 @@ dependencies = [
 
 [[package]]
 name = "zyt-term-egui"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -7415,7 +7415,7 @@ dependencies = [
 
 [[package]]
 name = "zyt-tmux"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "memchr",
  "thiserror 2.0.20",
@@ -7423,7 +7423,7 @@ dependencies = [
 
 [[package]]
 name = "zyterm"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "arboard",
  "bollard",
