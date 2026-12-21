@@ -139,12 +139,7 @@ fn font_by_wheel(app: &mut App, ui: &egui::Ui) {
     let steps = zyt_term_egui::notches(ui, ui.scope_id().with("font_by_wheel"), |held| {
         held.ctrl || held.command
     });
-    let sizes = crate::config::FONT_SIZES;
-    let size = (app.settings.font_size + steps as f32).clamp(*sizes.start(), *sizes.end());
-    if size != app.settings.font_size {
-        app.settings.font_size = size;
-        app.save_settings();
-    }
+    app.set_terminal_font_size(app.settings.font_size + steps as f32);
 }
 
 /// Opens the menu of what the pointer stands on.

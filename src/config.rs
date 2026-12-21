@@ -64,6 +64,9 @@ const fn ms(span: std::time::Duration) -> u32 {
 /// lengths of time.
 pub const DEFAULT_INTERFACE_FONT_SIZE: f32 = 13.0;
 
+/// Terminal font size restored by Ctrl+0, in points.
+pub const DEFAULT_TERMINAL_FONT_SIZE: f32 = 13.0;
+
 /// The smallest and the largest either font of the window is offered at.
 pub const FONT_SIZES: std::ops::RangeInclusive<f32> = 8.0..=28.0;
 
@@ -1596,7 +1599,7 @@ impl Default for Settings {
             read_buffer: default_read_buffer(),
             lines_interval: default_lines_interval(),
             search: zyt_term::SearchOptions::default(),
-            font_size: 13.0,
+            font_size: DEFAULT_TERMINAL_FONT_SIZE,
             interface_font_size: default_interface_font_size(),
             fonts: FontChoice::default(),
             scrollback_memory: default_scrollback_memory(),

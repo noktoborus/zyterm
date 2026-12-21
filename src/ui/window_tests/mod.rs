@@ -67,6 +67,15 @@ pub fn window() -> Window {
 }
 
 impl Window {
+    /// Window scale and the bounds of the search button in the status bar.
+    fn status_geometry(&self) -> (f32, egui::Rect) {
+        let search = self
+            .harness
+            .get_by_label(&rust_i18n::t!("command.search.open"))
+            .rect();
+        (self.harness.ctx.pixels_per_point(), search)
+    }
+
     /// Bytes from the device to the window.
     pub fn device_says(&self, bytes: &[u8]) {
         self.device

@@ -614,7 +614,7 @@ impl App {
     ) -> Result<Self> {
         let keymap = load_keymap(&store)?;
         let theme = ThemeWatcher::new(settings.theme, context.clone());
-        release_quit_key(context);
+        release_terminal_shortcuts(context);
         crate::fonts::apply(
             context,
             &settings.fonts.terminal,
@@ -4098,6 +4098,16 @@ impl App {
         self.dispatcher.set_contexts(self.active_contexts());
     }
 
+    /// Apply the same terminal font limits to the keyboard and wheel.
+    pub fn set_terminal_font_size(&mut self, size: f32) {
+        let limits = crate::config::FONT_SIZES;
+        let size = size.clamp(*limits.start(), *limits.end());
+        if size != self.settings.font_size {
+            self.settings.font_size = size;
+            self.save_settings();
+        }
+    }
+
     /// Reads the keyboard once, resolves what is bound and passes the rest on.
     ///
     /// A transfer takes no keys at all: the device behind it is in the middle
@@ -4116,8 +4126,6 @@ impl App {
     /// the device, because it is what every other window of this program is
     /// left with.
     fn handle_keyboard(&mut self, context: &egui::Context) {
-        use egui::gui_zoom::kb_shortcuts::{ZOOM_IN, ZOOM_IN_SECONDARY, ZOOM_OUT, ZOOM_RESET};
-
         self.settle_contexts();
         if self.ui.form.is_some()
             || self.menu.is_open()
@@ -4171,16 +4179,19 @@ impl App {
                         self.leave_selection();
                         continue;
                     }
-                    if [ZOOM_IN, ZOOM_IN_SECONDARY, ZOOM_OUT, ZOOM_RESET]
-                        .iter()
-                        .any(|shortcut| {
-                            key == shortcut.logical_key
-                                && modifiers.matches_logically(shortcut.modifiers)
-                        })
-                        && context.options(|options| options.zoom_with_keyboard)
-                    {
-                        taken = true;
-                        continue;
+                    if (modifiers.command || modifiers.ctrl) && !modifiers.alt {
+                        let size = self.settings.font_size;
+                        let next = match key {
+                            egui::Key::Plus | egui::Key::Equals => Some(size + 1.0),
+                            egui::Key::Minus => Some(size - 1.0),
+                            egui::Key::Num0 => Some(crate::config::DEFAULT_TERMINAL_FONT_SIZE),
+                            _ => None,
+                        };
+                        if let Some(size) = next {
+                            self.set_terminal_font_size(size);
+                            taken = true;
+                            continue;
+                        }
                     }
                     self.encode_terminal_key(key, &modifiers, &mut bytes);
                 }
@@ -4551,15 +4562,12 @@ impl std::fmt::Display for Detail<'_> {
     }
 }
 
-/// Takes the key that leaves the application back from egui, which binds
-/// `ctrl+q` on its own and closes the root viewport with it.
-///
-/// Here that key is XON, the answer a stopped terminal waits for, and it is
-/// owed to the console and to the port. Leaving is asked for by name:
-/// `app.quit` stands in the palette and carries no key until somebody binds
-/// one.
-fn release_quit_key(context: &egui::Context) {
-    context.options_mut(|options| options.quit_shortcuts.clear());
+/// Keep Ctrl+Q for XON and let the terminal handle zoom without scaling the UI.
+fn release_terminal_shortcuts(context: &egui::Context) {
+    context.options_mut(|options| {
+        options.quit_shortcuts.clear();
+        options.zoom_with_keyboard = false;
+    });
 }
 
 /// The bytes of a command of several lines, with the carets read or not.

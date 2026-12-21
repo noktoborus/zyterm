@@ -20,20 +20,22 @@ fn ctrl_with_a_sign_sends_its_control_byte() {
 }
 
 #[test]
-fn zoom_keys_resize_the_window_content_without_typing() {
+fn zoom_keys_change_only_the_terminal_font_without_typing() {
     use egui::{Key, Modifiers};
+
     let mut window = window();
-    let initial = window.harness.ctx.zoom_factor();
+    let status = window.status_geometry();
+    let initial = window.harness.state().settings.font_size;
     let held = Modifiers::CTRL | Modifiers::COMMAND | Modifiers::SHIFT;
     for key in [Key::Plus, Key::Minus, Key::Equals, Key::Num0] {
         window.harness.key_press_modifiers(held, key);
         window.harness.run_steps(3);
-        let zoom = window.harness.ctx.zoom_factor();
-        if matches!(key, Key::Plus | Key::Equals) {
-            assert!(zoom > initial);
-        } else {
-            assert_eq!(zoom, initial);
-        }
+        assert_eq!(window.status_geometry(), status);
+        let larger = matches!(key, Key::Plus | Key::Equals);
+        assert_eq!(
+            window.harness.state().settings.font_size,
+            if larger { initial + 1.0 } else { initial }
+        );
     }
     window.harness.event(egui::Event::Text("+-=0x".into()));
     assert_eq!(window.wait_written("+-=0x"), "+-=0x");

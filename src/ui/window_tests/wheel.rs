@@ -62,7 +62,10 @@ fn the_wheel_with_ctrl_turns_the_size_of_the_font() {
     let mut window = with_history();
     let size = window.harness.state().settings.font_size;
 
-    notch(&mut window, egui::Modifiers::CTRL);
+    let status = window.status_geometry();
+    let ctrl = egui::Modifiers::CTRL | egui::Modifiers::COMMAND;
+    notch(&mut window, ctrl);
+    assert_eq!(window.status_geometry(), status);
     assert_eq!(window.harness.state().settings.font_size, size + 1.0);
     let (offset, _) = offset_and_rows(&mut window);
     assert_eq!(offset, 0, "the view stays");
@@ -73,10 +76,18 @@ fn the_wheel_with_ctrl_turns_the_size_of_the_font() {
         delta: egui::vec2(0.0, -2.0),
         phase: egui::TouchPhase::Move,
         source: egui::MouseWheelSource::Wheel,
-        modifiers: egui::Modifiers::CTRL,
+        modifiers: ctrl,
     });
     window.harness.run_steps(20);
     assert_eq!(window.harness.state().settings.font_size, size - 1.0);
+    assert_eq!(window.status_geometry(), status);
+
+    window
+        .harness
+        .key_press_modifiers(ctrl | egui::Modifiers::SHIFT, egui::Key::Plus);
+    window.harness.run_steps(3);
+    assert_eq!(window.harness.state().settings.font_size, size);
+    assert_eq!(window.status_geometry(), status);
 }
 
 #[test]
