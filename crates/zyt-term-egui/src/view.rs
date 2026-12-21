@@ -555,7 +555,8 @@ impl<'a> TerminalView<'a> {
                 .scrollbar_geometry(full_rect)
                 .map(|(track, _)| ui.rect_contains_pointer(track))
                 .unwrap_or(false);
-        if !on_scrollbar {
+        let pinching = ui.input(|input| input.multi_touch().is_some());
+        if !on_scrollbar && !pinching {
             output.above_top_pressed = above
                 && response.clicked()
                 && response
@@ -563,7 +564,7 @@ impl<'a> TerminalView<'a> {
                     .is_some_and(|pointer| pointer.y < origin.y);
             self.handle_mouse(ui, &response, cell, origin, &mut output);
         }
-        if !grabs_mouse {
+        if !grabs_mouse && !pinching {
             self.handle_scrollbar(ui, full_rect, &mut output);
         }
 

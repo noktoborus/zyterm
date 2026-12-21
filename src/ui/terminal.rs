@@ -7,7 +7,7 @@ use zyt_term_egui::TerminalView;
 
 /// Draws the terminal, its links and its context menu.
 pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
-    font_by_wheel(app, ui);
+    font_by_gesture(app, ui);
     app.font.size = app.settings.font_size;
 
     let links = app.osc().links;
@@ -128,18 +128,45 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
     }
 }
 
-/// `Ctrl` and the wheel over the terminal: the font a size larger turned away
-/// from the user, a size smaller turned towards, kept in the settings the way
-/// the slider of the settings keeps it. A menu or a dialog standing over the
-/// terminal takes the wheel.
-fn font_by_wheel(app: &mut App, ui: &egui::Ui) {
+/// Keep Ctrl+wheel in whole notches. egui also includes it in zoom_delta,
+/// so read trackpad pinch events directly and prefer touch data for fingers.
+fn font_by_gesture(app: &mut App, ui: &egui::Ui) {
     if !ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
         return;
     }
-    let steps = zyt_term_egui::notches(ui, ui.scope_id().with("font_by_wheel"), |held| {
-        held.ctrl || held.command
+    let factor = ui.input(|input| {
+        if let Some(touch) = input.multi_touch() {
+            return touch.zoom_delta;
+        }
+        input
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                egui::Event::Zoom(factor) => Some(*factor),
+                _ => None,
+            })
+            .product()
     });
-    app.set_terminal_font_size(app.settings.font_size + steps as f32);
+    let size = app.settings.font_size;
+    let id = ui.scope_id().with("font_pinch");
+    if factor != 1.0 && factor.is_finite() && factor > 0.0 {
+        let limits = crate::config::FONT_SIZES;
+        let next = ui.data_mut(|data| {
+            let remainder = data.get_temp_mut_or_default::<f32>(id);
+            let scaled = ((size + *remainder) * factor).clamp(*limits.start(), *limits.end());
+            *remainder = scaled - scaled.round();
+            scaled.round()
+        });
+        app.set_terminal_font_size(next);
+    } else {
+        let steps = zyt_term_egui::notches(ui, ui.scope_id().with("font_by_wheel"), |held| {
+            held.ctrl || held.command
+        });
+        if steps != 0 {
+            ui.data_mut(|data| data.remove::<f32>(id));
+            app.set_terminal_font_size(size + steps as f32);
+        }
+    }
 }
 
 /// Opens the menu of what the pointer stands on.

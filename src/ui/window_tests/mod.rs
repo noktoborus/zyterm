@@ -71,7 +71,10 @@ impl Window {
     fn status_geometry(&self) -> (f32, egui::Rect) {
         let search = self
             .harness
-            .get_by_label(&rust_i18n::t!("command.search.open"))
+            .get_by_role_and_label(
+                egui::accesskit::Role::Button,
+                &rust_i18n::t!("command.search.open"),
+            )
             .rect();
         (self.harness.ctx.pixels_per_point(), search)
     }

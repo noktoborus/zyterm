@@ -99,3 +99,44 @@ fn the_font_turned_by_the_wheel_stays_in_its_sizes() {
     let largest = *crate::config::FONT_SIZES.end();
     assert_eq!(window.harness.state().settings.font_size, largest);
 }
+
+#[test]
+fn trackpad_and_touch_pinches_change_only_the_terminal_font() {
+    use egui::{Event, TouchPhase};
+    let mut window = window();
+    let status = window.status_geometry();
+    let size = window.harness.state().settings.font_size;
+    window.harness.event(Event::PointerMoved(status.1.center()));
+    window.harness.event(Event::Zoom(1.5));
+    window.harness.run_steps(3);
+    assert_eq!(window.harness.state().settings.font_size, size);
+    assert_eq!(window.status_geometry(), status);
+
+    window.harness.event(Event::PointerMoved(ON_THE_TERMINAL));
+    for _ in 0..5 {
+        window.harness.event(Event::Zoom(1.02));
+    }
+    window.harness.run_steps(3);
+    assert_eq!(
+        window.harness.state().settings.font_size,
+        (size * 1.02f32.powi(5)).round()
+    );
+    assert_eq!(window.status_geometry(), status);
+
+    let finger = |id, phase, x| Event::Touch {
+        device_id: egui::TouchDeviceId(1),
+        id: egui::TouchId(id),
+        phase,
+        pos: egui::pos2(x, ON_THE_TERMINAL.y),
+        force: None,
+    };
+    window.harness.event(finger(1, TouchPhase::Start, 60.0));
+    window.harness.event(finger(2, TouchPhase::Start, 160.0));
+    window.harness.event(finger(2, TouchPhase::Move, 130.0));
+    window.harness.event(finger(2, TouchPhase::End, 130.0));
+    window.harness.event(finger(1, TouchPhase::End, 60.0));
+    window.harness.run_steps(3);
+    assert!(window.harness.state().settings.font_size < size);
+    assert_eq!(window.status_geometry(), status);
+    assert!(!window.harness.state_mut().session.page().selecting);
+}
