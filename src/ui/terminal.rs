@@ -111,6 +111,9 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
     }
 
     selection::plate(app, ui, response.rect);
+    if app.settings.show_selection_buttons {
+        selection::expand(app, ui, output.grid, cell.y);
+    }
     super::transfer::plate(app, ui, response.rect);
 
     if let Some(target) = &app.hovered_link {

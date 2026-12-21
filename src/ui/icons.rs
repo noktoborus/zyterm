@@ -112,13 +112,62 @@ pub const BELL: &str = "\u{1f514}";
 /// A window of tmux calling with a notification, the envelope.
 pub const NOTE: &str = "\u{2709}";
 
+/// A row with an arrow pointing up.
+pub const EXTEND_UP: &str = "\u{e001}";
+/// A row with an arrow pointing down.
+pub const EXTEND_DOWN: &str = "\u{e002}";
+/// A prompt between selection brackets.
+pub const SELECT_COMMAND: &str = "\u{e003}";
+/// Output lines between selection brackets.
+pub const SELECT_OUTPUT: &str = "\u{e004}";
+
 /// The microfont covers these icons. The caret is ordinary text.
 #[cfg(test)]
 pub const ALL: &[&str] = &[
-    SETTINGS, ADD, REMOVE, COPY, RESTART, REFRESH, CLOSE, BACK, TRUSTED, UNTRUSTED, FOLDER, TO, UP,
-    DOWN, LITERAL, FUZZY, CURRENT, CASE, WORD, REGEX, HIGHLIGHT, ELLIPSIS, HISTORY, CAPTURED,
-    MOUSE, SEARCH, TASKS, LOG, EDIT, WARNING, SIGNALS, EARLIER, SELECTION, BLOCK, TMUX, BELL,
-    SESSION, WINDOW, PANE, NOTE,
+    SETTINGS,
+    ADD,
+    REMOVE,
+    COPY,
+    RESTART,
+    REFRESH,
+    CLOSE,
+    BACK,
+    TRUSTED,
+    UNTRUSTED,
+    FOLDER,
+    TO,
+    UP,
+    DOWN,
+    LITERAL,
+    FUZZY,
+    CURRENT,
+    CASE,
+    WORD,
+    REGEX,
+    HIGHLIGHT,
+    ELLIPSIS,
+    HISTORY,
+    CAPTURED,
+    MOUSE,
+    SEARCH,
+    TASKS,
+    LOG,
+    EDIT,
+    WARNING,
+    SIGNALS,
+    EARLIER,
+    SELECTION,
+    BLOCK,
+    TMUX,
+    BELL,
+    SESSION,
+    WINDOW,
+    PANE,
+    NOTE,
+    EXTEND_UP,
+    EXTEND_DOWN,
+    SELECT_COMMAND,
+    SELECT_OUTPUT,
 ];
 
 #[test]

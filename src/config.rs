@@ -1468,6 +1468,9 @@ pub struct Settings {
     /// the end that moves is what the keys are moving.
     #[serde(default)]
     pub show_selection_ends: bool,
+    /// Show the button that extends the selection at a visible edge.
+    #[serde(default = "enabled")]
+    pub show_selection_buttons: bool,
     /// What `Shift` with `Enter` sends.
     #[serde(default)]
     pub shift_enter: ShiftEnterSetting,
@@ -1587,6 +1590,7 @@ impl Default for Settings {
             directory_menu: DirectoryMenu::default(),
             copy_saved_path: enabled(),
             show_selection_ends: false,
+            show_selection_buttons: enabled(),
             shift_enter: ShiftEnterSetting::default(),
             show_status_bar: true,
             status_bar_height: DEFAULT_STATUS_BAR_HEIGHT,

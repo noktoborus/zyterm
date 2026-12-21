@@ -101,7 +101,13 @@ run is not drawn meanwhile, as it is not while a form stands.
 
 The gestures, the units and the anchor are the widget's and the emulation's:
 `crates/zyt-term-egui/README.md` and `crates/zyt-term/README.md`. What the
-application adds is the plate and what the view follows.
+application adds is the plate, an expansion button and what the view follows.
+
+The screen puts a single `SelectionAction` in the snapshot. Its row is
+relative to the visible grid. The button sits above or below that row and
+stays inside the grid. A press sends the action back to the screen, which
+checks the selection before expanding it. The window then publishes the
+selection as it does after a drag.
 
 While a selection stands, `ui::selection` draws a plate of what it covers:
 columns, lines and characters, counted by `Terminal::selection_size` over the

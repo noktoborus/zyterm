@@ -219,7 +219,15 @@ text somebody needs, so there are two ways past it.
 | the right button, held and moved | scrolls the page |
 | the right button, released in place | opens the menu |
 | the middle button | pastes the platform selection |
-| a held finger | selects the word under it and adds what it moves over |
+| swipe with one finger | scrolls like the mouse wheel, including while text is selected |
+| hold one finger still | selects the word under it |
+| tap with a selection | moves the nearer end to the tapped character |
+
+One wide, translucent button appears at a visible edge when more text is
+available. An arrow adds the row above or below. When the shell marks a
+command and its output with OSC 133, the bracketed prompt selects the whole
+command and the bracketed lines select its output. The button for a marked
+region takes priority when its boundary is visible.
 
 A selection takes the whole of the character at each end: the one the button
 went down on and the one the pointer stands on. It begins where the button went

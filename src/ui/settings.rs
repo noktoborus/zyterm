@@ -271,16 +271,24 @@ fn appearance(ui: &mut egui::Ui, settings: &mut crate::config::Settings, app: &m
 
             changed |= terminal_themes(ui, settings, app);
 
-            ui.label(t!("settings.selection_ends"))
-                .on_hover_text(t!("settings.selection_ends_hint"));
-            changed |= crate::ui::widgets::switch(
-                ui,
-                &mut settings.show_selection_ends,
-                &t!("settings.selection_ends"),
-            )
-            .on_hover_text(t!("settings.selection_ends_hint"))
-            .changed();
-            ui.end_row();
+            for (value, label, hint) in [
+                (
+                    &mut settings.show_selection_ends,
+                    t!("settings.selection_ends"),
+                    t!("settings.selection_ends_hint"),
+                ),
+                (
+                    &mut settings.show_selection_buttons,
+                    t!("settings.selection_buttons"),
+                    t!("settings.selection_buttons_hint"),
+                ),
+            ] {
+                ui.label(label.as_ref()).on_hover_text(hint.as_ref());
+                changed |= crate::ui::widgets::switch(ui, value, &label)
+                    .on_hover_text(hint.as_ref())
+                    .changed();
+                ui.end_row();
+            }
 
             ui.label(t!("settings.status_bar"));
             changed |= crate::ui::widgets::switch(

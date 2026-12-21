@@ -14,8 +14,7 @@ pub enum ScreenCommand {
     Ask {
         /// What the window will do with the answer, in its own words.
         tag: u64,
-        /// The question: [`zyt_term::Command::Copy`] or
-        /// [`zyt_term::Command::Picture`].
+        /// A command that returns a [`zyt_term::Answer`].
         question: zyt_term::Command,
     },
     /// The size of the grid.

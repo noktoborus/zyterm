@@ -30,15 +30,15 @@
 //! middle of a column leaves a sliver of every letter behind it, which reads as
 //! damaged output rather than as something lying over it.
 //!
-//! A press on the plate lets the selection go: it is the one thing over the
-//! terminal that is about the selection, so it is where a hand goes to be rid
-//! of it.
+//! A press on the counts clears the selection. The button at the edge extends it.
 //!
 //! The three counts are of the text the selection would copy, and not of the
 //! cells it spans: the number a plate shows and the number the program on the
 //! other end of the clipboard shows are then the same number.
 
 use crate::app::App;
+use crate::ui::access::Named;
+use crate::ui::icons;
 use crate::ui::plates::Edge;
 use crate::ui::widgets::label_width;
 use rust_i18n::t;
@@ -98,10 +98,6 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, area: egui::Rect) {
             egui::Frame::popup(ui.style()).show(ui, |ui| counts(ui, cell.x, size));
         });
 
-    // A press on the plate lets the selection go: it is the one thing standing
-    // over the terminal that is about the selection, so it is where a hand goes
-    // to be rid of it.
-    //
     // The area answers a press by itself, and that answer is read as it stands.
     // Asking it to sense one again (`Response::interact`) registers the same
     // identifier a second time in one frame, which the toolkit answers by
@@ -112,6 +108,52 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, area: egui::Rect) {
         .clicked();
     if pressed {
         app.leave_selection();
+    }
+}
+
+/// Keep the button just outside the selected rows when the grid has room.
+pub fn expand(app: &mut App, ui: &egui::Ui, grid: egui::Rect, row_height: f32) {
+    use zyt_term::{Command, SelectionActionKind};
+
+    let Some(action) = app.session.content().selection_action else {
+        return;
+    };
+    let (icon, label) = match action.kind {
+        SelectionActionKind::Line if action.top => (icons::EXTEND_UP, t!("selection.extend_up")),
+        SelectionActionKind::Line => (icons::EXTEND_DOWN, t!("selection.extend_down")),
+        SelectionActionKind::Command => (icons::SELECT_COMMAND, t!("selection.command")),
+        SelectionActionKind::Output => (icons::SELECT_OUTPUT, t!("selection.output")),
+    };
+    let y = grid.top() + action.row as f32 * row_height;
+    if y >= grid.bottom() || !grid.is_positive() {
+        return;
+    }
+    let size = egui::vec2(96.0, 44.0).min(grid.size());
+    let top = if action.top {
+        y - size.y
+    } else {
+        y + row_height
+    };
+    let pos = egui::pos2(grid.center().x - size.x / 2.0, top);
+    let pressed = egui::Area::new(ui.scope_id().with("selection_expand"))
+        .order(crate::ui::plates::ORDER)
+        .movable(false)
+        .default_size(size)
+        .constrain_to(grid)
+        .fixed_pos(pos)
+        .show(ui.ctx(), |ui| {
+            let button = egui::Button::new(egui::RichText::new(icon).size(25.0))
+                .fill(ui.visuals().window_fill().gamma_multiply(0.78))
+                .stroke(ui.visuals().window_stroke())
+                .corner_radius(12);
+            ui.add_sized(size, button).tip(&label).clicked()
+        })
+        .inner;
+    if pressed {
+        app.session.ask(
+            crate::session::Purpose::Publish,
+            Command::ExpandSelection(action),
+        );
     }
 }
 

@@ -23,6 +23,7 @@ mod menu;
 mod picture;
 mod ports;
 mod search;
+mod selection;
 mod theme;
 mod tmux;
 mod transfer;
