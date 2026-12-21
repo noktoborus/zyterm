@@ -2235,3 +2235,113 @@ fn a_double_press_takes_a_link_across_a_wrap() {
         Some("https://example.com/long/path")
     );
 }
+
+#[test]
+fn selection_expands_by_a_line_on_each_side() {
+    let mut term = terminal();
+    term.feed(b"first\r\nsecond\r\nthird");
+    term.selection_start(SelectionKind::Simple, 0, 1).unwrap();
+    term.selection_update(5, 1).unwrap();
+    let up = term.selection_action().unwrap();
+    assert_eq!(up.kind, zyt_term::SelectionActionKind::Line);
+    assert_eq!((up.top, up.row), (true, 1));
+    term.expand_selection(up);
+    assert_eq!(term.selected_text().as_deref(), Some("first\nsecond"));
+    term.expand_selection(up);
+    assert_eq!(term.selected_text().as_deref(), Some("first\nsecond"));
+    let down = term.selection_action().unwrap();
+    assert_eq!((down.top, down.row), (false, 1));
+    term.expand_selection(down);
+    assert_eq!(
+        term.selected_text().unwrap().trim_end(),
+        "first\nsecond\nthird"
+    );
+    assert!(term.selection_action().is_none());
+}
+
+#[test]
+fn block_expansion_keeps_its_width() {
+    let mut term = terminal();
+    term.feed(b"\r\nfirst\r\nsecond");
+    term.selection_start(SelectionKind::Block, 1, 1).unwrap();
+    term.selection_update(2, 1).unwrap();
+    let action = term.selection_action().unwrap();
+    assert!(!action.top);
+    term.expand_selection(action);
+    assert_eq!(term.selected_text().unwrap().trim_end(), "ir\nec");
+}
+
+#[test]
+fn shell_marked_regions_expand_after_scrolling() {
+    let mut term = terminal();
+    term.feed(b"$ \x1b]133;B\x07echo test\r\n\x1b]133;C\x07one\r\ntwo\r\nthree\r\nfour\r\n\x1b]133;D;0\x07");
+    term.scroll_to(2);
+    term.selection_start(SelectionKind::Simple, 3, 0).unwrap();
+    let command = term.selection_action().unwrap();
+    assert_eq!(command.kind, zyt_term::SelectionActionKind::Command);
+    term.expand_selection(command);
+    assert_eq!(term.selected_text().as_deref(), Some("echo test"));
+
+    term.selection_start(SelectionKind::Simple, 0, 2).unwrap();
+    let output = term.selection_action().unwrap();
+    assert_eq!(output.kind, zyt_term::SelectionActionKind::Output);
+    term.expand_selection(output);
+    assert_eq!(
+        term.selected_text().as_deref(),
+        Some("one\ntwo\nthree\nfour")
+    );
+}
+
+#[test]
+fn active_shell_regions_need_no_scrollback() {
+    let mut term = terminal();
+    term.set_scrollback(0);
+    term.feed(b"$ \x1b]133;B\x07echo test\x1b[5D");
+    term.selection_start(SelectionKind::Simple, 3, 0).unwrap();
+    let action = term.content().selection_action.unwrap();
+    assert_eq!(action.kind, zyt_term::SelectionActionKind::Command);
+    term.expand_selection(action);
+    assert_eq!(term.selected_text().as_deref(), Some("echo test"));
+    term.feed(b"\r\n\x1b]133;C\x07one\r\ntwo");
+    term.selection_start(SelectionKind::Simple, 1, 1).unwrap();
+    let action = term.selection_action().unwrap();
+    assert_eq!(action.kind, zyt_term::SelectionActionKind::Output);
+    term.expand_selection(action);
+    assert_eq!(term.selected_text().as_deref(), Some("one\ntwo"));
+}
+
+#[test]
+fn shell_regions_follow_output_with_full_scrollback() {
+    let mut term = terminal();
+    term.set_scrollback(3);
+    term.feed(b"1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n");
+    term.feed(b"$ \x1b]133;B\x07echo test\r\n\x1b]133;C\x07one\r\ntwo\r\n\x1b]133;D;0\x07");
+    term.scroll_to(2);
+    term.selection_start(SelectionKind::Simple, 4, 2).unwrap();
+    let action = term.selection_action().unwrap();
+    assert_eq!(action.kind, zyt_term::SelectionActionKind::Command);
+    term.expand_selection(action);
+    assert_eq!(term.selected_text().as_deref(), Some("echo test"));
+}
+
+#[test]
+fn expand_command_returns_text_only_for_a_current_action() {
+    use zyt_term::{Answer, Command};
+
+    let mut term = terminal();
+    term.feed(b"first\r\nsecond");
+    term.selection_start(SelectionKind::Simple, 0, 1).unwrap();
+    let stale = term.selection_action().unwrap();
+    term.selection_start(SelectionKind::Simple, 1, 1).unwrap();
+    assert!(matches!(
+        term.apply(Command::ExpandSelection(stale)),
+        Some(Answer::Copied(None))
+    ));
+    assert_eq!(term.selected_text().as_deref(), Some("e"));
+
+    let current = term.selection_action().unwrap();
+    let Some(Answer::Copied(Some(text))) = term.apply(Command::ExpandSelection(current)) else {
+        panic!("current expansion must return copied text");
+    };
+    assert_eq!(text, "first\nse");
+}

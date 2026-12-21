@@ -5,7 +5,7 @@
 //! [`crate::Terminal::apply`]. A command that asks a question is answered with
 //! an [`Answer`], so the window never reads the terminal itself.
 
-use crate::emulator::{DefaultColors, SelectionKind, SelectionStep, Terminal};
+use crate::emulator::{DefaultColors, SelectionAction, SelectionKind, SelectionStep, Terminal};
 use crate::images::{ImageId, Picture};
 use crate::scheme::ColorScheme;
 use crate::search::{SearchDirection, SearchOptions};
@@ -62,6 +62,8 @@ pub enum Command {
     },
     /// Moves the selection by a key.
     SelectStep(SelectionStep),
+    /// Applies the expansion offered in a terminal snapshot and returns its text.
+    ExpandSelection(SelectionAction),
     /// Takes the selection away.
     SelectClear,
     /// Folds a picture, or shows it again.
@@ -100,8 +102,8 @@ pub enum Command {
 /// What the terminal answers to a command that asks.
 #[derive(Debug, Clone)]
 pub enum Answer {
-    /// The text of the selection, for [`Command::Copy`]; nothing when no
-    /// selection stands.
+    /// The text of the selection, for [`Command::Copy`] or [`Command::ExpandSelection`].
+    /// Empty when the selection is gone or the expansion is stale.
     Copied(Option<String>),
     /// The picture, for [`Command::Picture`]; nothing when it was dropped.
     Picture(Option<std::sync::Arc<Picture>>),
@@ -136,6 +138,14 @@ impl Terminal {
                 let _ = self.set_selection_anchor(column, row);
             }
             Command::SelectStep(step) => self.select_by_key(step),
+            Command::ExpandSelection(action) => {
+                let text = if self.expand_selection(action) {
+                    self.selected_text()
+                } else {
+                    None
+                };
+                return Some(Answer::Copied(text));
+            }
             Command::SelectClear => self.selection_clear(),
             Command::FoldPicture { id, folded } => self.fold_picture(id, folded),
             Command::Copy => return Some(Answer::Copied(self.selected_text())),

@@ -213,6 +213,8 @@ pub struct RenderableContent {
     pub selecting: bool,
     /// How much of the grid the selection covers, while one stands.
     pub selection_size: Option<crate::emulator::SelectionSize>,
+    /// Expansion available for the selection.
+    pub selection_action: Option<crate::emulator::SelectionAction>,
 }
 
 /// One picture of a snapshot.

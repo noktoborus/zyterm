@@ -7,7 +7,7 @@ use crate::content::{
 use crate::error::{Result, TermError};
 use crate::event::TerminalEvent;
 use crate::images::{ImageId, Picture};
-use crate::osc::{MarkKind, OscReport, OscSniffer, Sniffed, SniffedReport};
+use crate::osc::{OscReport, OscSniffer, Sniffed, SniffedReport};
 use crate::search::{SearchDirection, SearchKind, SearchOptions, pattern_for};
 use crate::sixel::{SixelPlaceholder, SixelReport};
 use alacritty_terminal::event::{Event, EventListener};
@@ -21,23 +21,14 @@ use alacritty_terminal::term::{
 };
 use alacritty_terminal::vte::ansi::{Color as VteColor, Handler, NamedColor, Processor};
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Where a command began, written so that it survives scrolling.
-///
-/// `grid().cursor.point` names a line of the screen, and the screen moves: one
-/// line of output pushes everything up by one, so a line recorded before the
-/// command ran would name another row by the time the command is read back.
-/// What ever left the screen is the scrollback, and it grows by exactly what
-/// the screen moved, so the two added together stand still.
-#[derive(Debug, Clone, Copy)]
-struct CommandStart {
-    /// Line, counted from the oldest line the scrollback ever held.
-    line: i32,
-    /// Column the typing began in.
-    column: usize,
-}
+mod selection;
+
+use selection::{CommandStart, SelectionRegion};
+pub use selection::{SelectionAction, SelectionActionKind};
 
 /// Answer to a clipboard request, kept until the caller decides.
 type ClipboardFormatter = Arc<dyn Fn(&str) -> String + Send + Sync + 'static>;
@@ -278,6 +269,9 @@ pub struct Terminal {
     /// left corner, nothing scrolls, the cursor stays.
     sixel_display: bool,
     command_start: Option<CommandStart>,
+    output_start: Option<CommandStart>,
+    selection_regions: VecDeque<SelectionRegion>,
+    dropped_lines: i64,
     clipboard_request: Option<ClipboardFormatter>,
     clipboard: ClipboardAccess,
     scrollback: usize,
@@ -300,6 +294,7 @@ pub struct Terminal {
     by_key: bool,
     marked: Vec<u8>,
     selection_size: Option<(SelectionRange, SelectionSize)>,
+    oldest_text: std::cell::Cell<Option<i32>>,
     /// The count of [`Terminal::changes`].
     changes: u64,
     /// The number of [`Terminal::identity`].
@@ -343,6 +338,9 @@ impl Terminal {
             pictures: crate::sixel::PictureAccess::default(),
             sixel_display: false,
             command_start: None,
+            output_start: None,
+            selection_regions: VecDeque::new(),
+            dropped_lines: 0,
             clipboard_request: None,
             clipboard: config.clipboard,
             scrollback: config.scrollback,
@@ -354,6 +352,7 @@ impl Terminal {
             by_key: false,
             marked: Vec::new(),
             selection_size: None,
+            oldest_text: std::cell::Cell::new(None),
             changes: 1,
             identity: next_identity(),
         })
@@ -367,6 +366,8 @@ impl Terminal {
     /// On the alternate screen, which has no scrollback, the screen would be
     /// lost: the caller starts that terminal over instead.
     pub fn mark_gap(&mut self, text: &str) {
+        self.command_start = None;
+        self.output_start = None;
         let (columns, rows) = self.size();
         let mut bytes = format!("\x1b[m\x1b[r\x1b[?6l\x1b[{rows};1H").into_bytes();
         bytes.extend(std::iter::repeat_n(b'\n', rows));
@@ -409,7 +410,7 @@ impl Terminal {
 
         let mut start = 0;
         for SniffedReport { end, report } in sniffed {
-            self.parser.advance(&mut self.term, &bytes[start..end]);
+            self.advance(&bytes[start..end]);
             start = end;
             self.pump_events();
             match report {
@@ -417,7 +418,9 @@ impl Terminal {
                     self.note_mark(&report);
                     self.reports.push(report);
                 }
-                Sniffed::Sixel { report, payload } => self.place_sixel(report, payload),
+                Sniffed::Sixel { report, payload } => {
+                    self.track_grid_scroll(|this| this.place_sixel(report, payload));
+                }
                 Sniffed::Graphics(query) => self.answer_graphics(query),
                 Sniffed::CellSize => self.answer_cell_size(),
                 Sniffed::PrivateModes { set, modes } => self.set_private_modes(set, &modes),
@@ -425,13 +428,15 @@ impl Terminal {
                 Sniffed::FullReset => {
                     self.scheme.set_wanted(false);
                     self.sixel_display = false;
+                    self.clear_selection_regions();
                 }
             }
         }
-        self.parser.advance(&mut self.term, &bytes[start..]);
+        self.advance(&bytes[start..]);
 
         self.marked = marked;
         self.selection_size = None;
+        self.oldest_text.set(None);
         self.touch();
         self.pump_events();
     }
@@ -789,87 +794,6 @@ impl Terminal {
         self.images.clear();
     }
 
-    /// Follows the marks of a shell far enough to read the command back.
-    ///
-    /// What was typed is not in any sequence: it is the text the shell echoed
-    /// between the mark that opens the command and the mark that opens its
-    /// output, so it is read out of the grid at the moment the second mark
-    /// arrives. A mark that opens a prompt or ends a command drops whatever
-    /// was recorded, because nothing may be read between those two.
-    fn note_mark(&mut self, report: &OscReport) {
-        let OscReport::Mark(kind) = report else {
-            return;
-        };
-        match kind {
-            MarkKind::CommandStart => self.command_start = Some(self.mark_here()),
-            MarkKind::OutputStart => {
-                let Some(start) = self.command_start.take() else {
-                    return;
-                };
-                let Some(start) = self.mark_now(&start) else {
-                    return;
-                };
-                let Some(end) = self.cell_before_cursor() else {
-                    return;
-                };
-                if end < start {
-                    return;
-                }
-                let line = plain(self.term.bounds_to_string(start, end).trim());
-                if !line.is_empty() {
-                    self.pending.push(TerminalEvent::Command(line));
-                }
-            }
-            MarkKind::PromptStart | MarkKind::CommandEnd(_) => self.command_start = None,
-        }
-    }
-
-    /// Where the cursor stands, written so that it survives scrolling.
-    fn mark_here(&self) -> CommandStart {
-        let point = self.term.grid().cursor.point;
-        CommandStart {
-            line: self.term.grid().history_size() as i32 + point.line.0,
-            column: point.column.0,
-        }
-    }
-
-    /// That place as the grid numbers it now, or nothing when it is gone.
-    ///
-    /// The sum of the line and the scrollback only stands still while the
-    /// scrollback is still growing. Once it is full it drops its oldest line
-    /// for every new one, so it stops following the screen and a place that has
-    /// already left the screen can no longer be said to be anywhere. Only the
-    /// echo of what was typed stands between the two marks, so a command that
-    /// has left the screen by then is a command longer than the screen is tall
-    /// — and one that is answered with nothing rather than with whatever
-    /// happens to stand there now.
-    fn mark_now(&self, start: &CommandStart) -> Option<Point> {
-        let history = self.term.grid().history_size();
-        let line = start.line - history as i32;
-        if line < 0 && history >= self.scrollback {
-            return None;
-        }
-        if line < -(history as i32) {
-            return None;
-        }
-        Some(Point::new(Line(line), Column(start.column)))
-    }
-
-    /// The cell the cursor stands past, which is the last one written.
-    fn cell_before_cursor(&self) -> Option<Point> {
-        let point = self.term.grid().cursor.point;
-        if point.column.0 > 0 {
-            return Some(Point::new(point.line, Column(point.column.0 - 1)));
-        }
-        if point.line.0 <= -(self.term.grid().history_size() as i32) {
-            return None;
-        }
-        Some(Point::new(
-            point.line - 1,
-            Column(self.size.columns.saturating_sub(1)),
-        ))
-    }
-
     /// A count of the changes of the visible state.
     ///
     /// It only grows, and nothing that reads the page resets it, so whoever
@@ -909,6 +833,7 @@ impl Terminal {
             self.crop_pictures(size.columns);
         }
         self.size = size;
+        self.clear_selection_regions();
         self.term.resize(size);
         if drawn && wider {
             self.grow_pictures();
@@ -1648,6 +1573,7 @@ impl Terminal {
             .map(|point| (point.column.0, point.line));
         out.selecting = self.selecting();
         out.selection_size = self.selection_size();
+        out.selection_action = self.selection_action();
         self.mark_matches(out, display_offset);
     }
 
@@ -1863,6 +1789,7 @@ impl Terminal {
         if self.scrollback == lines {
             return;
         }
+        self.clear_selection_regions();
         self.scrollback = lines;
         self.apply_options(lines);
     }
@@ -1876,6 +1803,7 @@ impl Terminal {
         if self.history_size() == 0 {
             return;
         }
+        self.clear_selection_regions();
         self.apply_options(0);
         self.apply_options(self.scrollback);
     }

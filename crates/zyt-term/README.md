@@ -293,6 +293,13 @@ blocks, because the first is on the screen before the second read happens.
 | `selection_edge()` | the end that moved last, where the page shows it: the pointer of a drag, the caret of the keys, and nothing while it is off the page |
 | `selecting()` | whether a selection is being picked out at all, whichever way it was begun — what a caller reads to know the keys and the pointer are the selection's and not the device's |
 
+A terminal snapshot can offer one selection expansion at a visible boundary.
+It can add a row above or below the selection, or take in the whole shell
+command or output when OSC 133 marks give its bounds. A block selection keeps
+its columns when it gains a row.
+A resize clears the stored boundaries because the grid may reflow.
+`Command::ExpandSelection` returns the new text or no text for a stale action.
+
 Both ends of a selection take the whole of the character they stand on, so the
 same two places give the same text whichever way it was made, and a selection
 that moved nowhere is the one character it began on.
