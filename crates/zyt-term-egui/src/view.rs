@@ -476,8 +476,9 @@ impl<'a> TerminalView<'a> {
     }
 
     /// Gives the grid the size of the area, once the area has stood still for
-    /// the delay.
-    fn follow_area(&mut self, ui: &Ui, area: egui::Vec2, output: &mut TerminalOutput) {
+    /// the delay. Report cell pixels with the grid so a zoom cannot send
+    /// the console an early resize with the old row and column counts.
+    fn follow_area(&mut self, ui: &Ui, area: egui::Vec2, cell: Vec2, output: &mut TerminalOutput) {
         let wanted = self.font.grid_size(ui.ctx(), area);
         let now = ui.input(|input| input.time);
         let current = match self.auto_resize {
@@ -498,8 +499,14 @@ impl<'a> TerminalView<'a> {
             crate::resize::Step::Wait(seconds) => {
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_secs_f64(seconds));
+                return;
             }
         }
+        let scale = ui.ctx().pixels_per_point();
+        output.commands.push(Command::CellSize {
+            width: (cell.x * scale).round().max(1.0) as usize,
+            height: (cell.y * scale).round().max(1.0) as usize,
+        });
     }
 
     /// Draws the widget and handles mouse input.
@@ -521,17 +528,9 @@ impl<'a> TerminalView<'a> {
         self.follow_area(
             ui,
             self.reported_area.unwrap_or(full_rect.size()),
+            cell,
             &mut output,
         );
-
-        // How many cells a picture comes to is a fact about the font and the
-        // screen, which is this side of the wall: the emulation is told, the
-        // way it is told the columns and rows.
-        let scale = ui.ctx().pixels_per_point();
-        output.commands.push(Command::CellSize {
-            width: (cell.x * scale).round().max(1.0) as usize,
-            height: (cell.y * scale).round().max(1.0) as usize,
-        });
 
         // What the page is painted in is this side of the wall as well: a
         // theme, and whether a program may repaint it.

@@ -38,3 +38,43 @@ fn zoom_keys_resize_the_window_content_without_typing() {
     window.harness.event(egui::Event::Text("+-=0x".into()));
     assert_eq!(window.wait_written("+-=0x"), "+-=0x");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn zoom_notifies_the_console_of_the_new_grid() {
+    let mut window = window();
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let sizes = || std::fs::read_to_string(log.path()).unwrap();
+    let grid = |window: &mut super::Window| {
+        let page = window.harness.state_mut().session.page();
+        format!("{} {}", page.rows, page.columns)
+    };
+    window
+        .harness
+        .state_mut()
+        .session
+        .connect_console(&crate::consoles::Console {
+            program: "python3".into(),
+            args: vec![
+                "-c".into(),
+                include_str!("../../../tests/data/resize.py").into(),
+                log.path().to_str().unwrap().into(),
+            ],
+            ..crate::consoles::default_console()
+        })
+        .unwrap();
+    window.step_until("the initial grid", |w| sizes().trim() == grid(w));
+    for key in [egui::Key::Plus, egui::Key::Minus] {
+        let before = grid(&mut window);
+        let count = sizes().lines().count();
+        window.harness.key_press_modifiers(
+            egui::Modifiers::CTRL | egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+            key,
+        );
+        window.step_until("SIGWINCH with the new grid", |w| {
+            let after = grid(w);
+            after != before && sizes().lines().last() == Some(after.as_str())
+        });
+        assert_eq!(sizes().lines().count(), count + 1);
+    }
+}
