@@ -67,7 +67,7 @@ jobs:
       # The ConPTY of Windows Terminal goes beside the executable: portable-pty
       # takes a conpty.dll found there before the one of the system, which
       # redraws the output of a program and drops what it does not know —
-      # tmux -CC among it (docs/sources.md, Consoles). Pinned by version and
+      # tmux -CC among it (docs/architecture/sources.md, Consoles). Pinned by version and
       # the SHA-256 of the package; a newer stable one is said as a warning
       # of the run, and taken in a commit of its own, the two lines below.
       - name: ConPTY
@@ -112,6 +112,7 @@ jobs:
           }
           & .\target\release\zyt-plugin-test.exe run "$env:NAME\zyterm-plugins\console\plugin.json" plugins\console\windows.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -Recurse docs "$env:NAME\"
           Copy-Item README.md, LICENSE "$env:NAME\"
           Copy-Item target\release\zyterm.exe, target\release\zyt-script.exe "$env:NAME\"
           Copy-Item "conpty\runtimes\win-$env:ARCH\native\conpty.dll" "$env:NAME\"

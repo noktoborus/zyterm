@@ -2,7 +2,7 @@
 //! tmux there is, one fresh server a question.
 //!
 //! Each answer is one line, short enough to set beside the table of
-//! `docs/tmux.md`, *What tmux was seen to do*, and see where a version
+//! `docs/architecture/tmux.md`, *What tmux was seen to do*, and see where a version
 //! differs.
 
 use std::time::Duration;

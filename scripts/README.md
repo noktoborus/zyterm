@@ -203,7 +203,7 @@ directory of scripts, so a script of several files finds them by name and the
 library beside the others by the same `require`.
 
 What a script may call is `crates/zyt-script/README.md`; the chapter of the
-subject is `docs/scripts.md`.
+subject is `docs/architecture/scripts.md`.
 
 ## What is answered, and what is asked again
 

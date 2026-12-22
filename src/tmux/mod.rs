@@ -5,7 +5,7 @@
 //! protocol, keeps a terminal for every pane whose output comes or that was
 //! shown, and says what to
 //! write back. The protocol itself is `crates/zyt-tmux/README.md`; why the mode
-//! is built as it is, `docs/tmux.md`.
+//! is built as it is, `docs/architecture/tmux.md`.
 
 mod answer;
 mod flow;
@@ -156,7 +156,7 @@ struct State {
     /// A `refresh-client -C` is sent and not answered yet.
     sizing: bool,
     /// The session whose group this client is in, through a session of its
-    /// own (`docs/tmux.md`, *A session of its own*): named by it.
+    /// own (`docs/architecture/tmux.md`, *A session of its own*): named by it.
     joined: Option<SessionId>,
     /// A session of the group asked for and not reached yet: the session
     /// grouped with, and the window wanted in it; none, its current one.
@@ -347,7 +347,7 @@ impl Control {
     /// calls the latest, and `refresh-client -C` does not make it that; a
     /// `select-window` does. So the window tmux has current is selected again
     /// in the same line, and the window resized here is the one that sizes
-    /// it (`docs/tmux.md`, *A window of another size*).
+    /// it (`docs/architecture/tmux.md`, *A window of another size*).
     fn tell_size(&mut self) {
         self.state.sizing = true;
         self.size_told = self.size;

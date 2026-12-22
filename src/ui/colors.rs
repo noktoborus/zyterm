@@ -1,6 +1,6 @@
 //! The colors of the window, worked out from the theme of the terminal: the
 //! window is a little darker than the terminal it holds, and what it marks it
-//! marks in the colors of the same palette (`docs/terminal.md`, *Themes*).
+//! marks in the colors of the same palette (`docs/architecture/terminal.md`, *Themes*).
 //!
 //! A role whose color would not read on the window is left out, and the
 //! toolkit keeps its own for it.

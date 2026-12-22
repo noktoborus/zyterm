@@ -1,27 +1,28 @@
 # Architecture
 
 This file is the map: the crates, the threads, the path the bytes take, and
-where each subject is written down. The chapters are in `docs/`.
+where each subject is written down. See the [documentation index](../README.md).
 
 | chapter | subject |
 | --- | --- |
-| `docs/data-path.md` | read buffer, frames and idle cost |
-| `docs/ports.md` | port state machine, what this side drives on a line |
-| `docs/terminal.md` | emulation, rendering, fonts, themes |
-| `docs/sources.md` | containers, ports and consoles, what is remembered, command history |
-| `docs/plugins.md` | native source ABI and standalone runner |
-| `docs/ui.md` | main area, selection, the menu, settings, the debug window, what a screen reader reads |
-| `docs/signals.md` | the plate of the times and the plate of the signals |
-| `docs/transfer.md` | file transfer, the panel of what runs, files |
-| `docs/scripts.md` | transfer scripts: the engine, where they are found, how one is stopped |
-| `docs/osc.md` | what a program can ask for, trust, the bell |
-| `docs/tmux.md` | tmux control mode: the panes of tmux as terminals of the window |
-| `docs/desktop.md` | the icon of the executable, the item a file manager shows |
-| `docs/config-only.md` | settings kept in the configuration file and shown on no page |
-| `docs/journal.md` | the journals of debugging: the line, the messages |
-| `docs/tools.md` | the tools to read, measure, check and test the code |
+| [data-path](data-path.md) | read buffer, frames and idle cost |
+| [ports](ports.md) | port state machine, what this side drives on a line |
+| [terminal](terminal.md) | emulation, rendering, fonts, themes |
+| [sources](sources.md) | containers, ports and consoles, what is remembered, command history |
+| [plugins](plugins.md) | native source ABI and standalone runner |
+| [ui](ui.md) | main area, selection, the menu, settings, the debug window, what a screen reader reads |
+| [signals](signals.md) | the plate of the times and the plate of the signals |
+| [transfer](transfer.md) | file transfer, the panel of what runs, files |
+| [scripts](scripts.md) | transfer scripts: the engine, where they are found, how one is stopped |
+| [osc](osc.md) | what a program can ask for, trust, the bell |
+| [tmux](tmux.md) | tmux control mode: the panes of tmux as terminals of the window |
+| [desktop](../development/desktop.md) | the icon of the executable, the item a file manager shows |
+| [config-only](../reference/config-only.md) | settings kept in the configuration file and shown on no page |
+| [journal](../development/journal.md) | the journals of debugging: the line, the messages |
+| [tools](../development/tools.md) | the tools to read, measure, check and test the code |
 | the branch `plans` | work that is put off, one file a subject |
-| `docs/arch/showcase/shots/*.scheme` | the schemes of threads and buffers (`RULE doc.schemes`) |
+| [Workspace](workspace.md) | Packages and experiments |
+| [Line and screen](flow.md) | Ownership and screen updates |
 
 ## Crates
 
@@ -75,7 +76,7 @@ exit             one, on the way out: lets go of the session
 The GUI and CLI use the same runtime design. The containers plugin starts its own runtime for both engines. Script I/O, timers and child processes start the host runtime on demand. Each worker
 drives sockets, child pipes and exit notifications. It lives until process
 exit. Tokio can use extra threads for blocking system calls. Each script
-owns its processes and sockets. See [the data path](docs/data-path.md).
+owns its processes and sockets. See [the data path](data-path.md).
 
 The screen thread owns the terminal; nothing else touches it. It waits in one
 place (`screen::wake`) for the bytes of the source and the commands of the
@@ -114,7 +115,7 @@ window off the screen ──► main: exit::finish ──► done, or exit::LIMI
 - On Linux a signal reaches only the targeted process group. A descendant
   that changed groups can survive the window.
 - On Windows the console stops its main process and closes ConPTY.
-  Each script has its own job object (see `docs/scripts.md`).
+  Each script has its own job object (see `docs/architecture/scripts.md`).
 - A port is emptied before it is closed, so the close does not wait for the
   line (`plugins/serial/serial-driver/README.md`, *Stop*).
 - What is left when the limit is up, the system closes: descriptors, sockets,
@@ -146,7 +147,7 @@ owns it, and the window reads the counters from it. A run gives the line back
 when its thread ends.
 
 The splitter of `zyt-tmux` looks for tmux control mode only while its switch
-is on; off, the bytes go to `Terminal::feed` as they come. `docs/tmux.md` is the
+is on; off, the bytes go to `Terminal::feed` as they come. `docs/architecture/tmux.md` is the
 rest.
 
 `take_into` clears the caller buffer and swaps it with the shared one: one lock
@@ -157,7 +158,7 @@ Control information — connection state, modem lines, errors, transfer progress
 travels as messages (`PortEvent`, `TransferEvent`): it is small and rare.
 
 The size of the buffer and how long the bytes wait in it are in
-`docs/data-path.md`.
+`docs/architecture/data-path.md`.
 
 ## Startup
 
@@ -168,12 +169,12 @@ main ──► Settings, keymap, consoles ──► window ──► first frame
 ```
 
 No font file is read but the ones the window draws with: on Linux fontconfig
-names them from its cache (`docs/terminal.md`, *Fonts*). The port scan waits for the frame that shows the window:
+names them from its cache (`docs/architecture/terminal.md`, *Fonts*). The port scan waits for the frame that shows the window:
 `App::ui` marks the window as drawn and the scan runs on the next frame.
 
 `main` opens the graphics device before the window, one interface of
 `Settings::graphics` after another, so an interface the window is not drawn
-through is never started (`docs/terminal.md`).
+through is never started (`docs/architecture/terminal.md`).
 
 ### Identity
 
@@ -188,7 +189,7 @@ program by.
 | the Makefile | `ID`, which installs all three |
 
 What the desktop does with that name — the icon it draws the executable with,
-the item a file manager shows for a folder — is `docs/desktop.md`.
+the item a file manager shows for a folder — is `docs/development/desktop.md`.
 
 A window whose `app_id` names no desktop entry cannot be matched to the program:
 the desktop draws it with the default icon and lists it a second time. The
@@ -201,8 +202,8 @@ organization as well on Windows.
 
 ## The plate of a block and the command history
 
-These two subjects live in separate chapters — `docs/ui.md` and
-`docs/sources.md` — and they do not change separately. The plate of a command of
+These two subjects live in separate chapters — `docs/architecture/ui.md` and
+`docs/architecture/sources.md` — and they do not change separately. The plate of a command of
 several lines (`src/ui/block.rs`) is the one place in the program where a person
 writes a command out and sends it, so what it sends is also one entry of
 `history::List::Source` for that source. What is written down is the text of the

@@ -70,7 +70,7 @@ Three empty values mean something:
 `variables` is a list, not a map, because it is edited a letter at a time.
 
 `block_caret` is the switch of the plate of a command of several lines —
-docs/ui.md — and it is of the source because what a caret means is a fact about
+docs/architecture/ui.md — and it is of the source because what a caret means is a fact about
 what is at the other end of the line: a bootloader is left with `^[` every time
 it is worked on, and a shell somebody pastes text into wants a caret to stay a
 caret. `App::set_block_caret` writes it the moment the switch is turned and not
@@ -133,7 +133,7 @@ menu with the failure as its notice. `LostReason::Ended` carries the exit code,
 and no code at all — a program that closed its handles and stayed — is not an
 ordinary end either. `Esc` is answered as *choose another*, because a question
 waved away must not close the window. The failure is said on the desktop too,
-as every other failure is (`docs/ui.md`, *What the window says, and where*).
+as every other failure is (`docs/architecture/ui.md`, *What the window says, and where*).
 
 ### ConPTY on Windows
 
@@ -263,7 +263,7 @@ the notation says where the command ends, so a `^M` written at the end is the
 key that runs it and a command carrying none is one that was not to be
 closed — a bootloader fed a key, a shell handed the end of its input.
 Every other entry is closed by this side when it is sent. The plate and
-this list change together, and ARCHITECTURE.md says what a change to one is read
+this list change together, and docs/architecture/README.md says what a change to one is read
 against in the other.
 
 The button of the history is drawn only while one of the files has something in

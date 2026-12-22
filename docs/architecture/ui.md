@@ -22,7 +22,7 @@ connection label, the button of tmux while tmux control mode is on the line, the
 signs of trust, mouse grab and a transfer holding the
 stream, then pending output, running tasks, command history, search, gear, the plate of
 a command of several lines. The line of a port is the one its driver has, in the warning
-colour when that is not the line asked for (`docs/ports.md`, *The line the
+colour when that is not the line asked for (`docs/architecture/ports.md`, *The line the
 driver has*). In the settings it carries the way back and the gear
 alone: everything else names a connection the settings may not be showing.
 
@@ -99,31 +99,12 @@ run is not drawn meanwhile, as it is not while a form stands.
 
 ## Selection
 
-The gestures, the units and the anchor are the widget's and the emulation's:
-`crates/zyt-term-egui/README.md` and `crates/zyt-term/README.md`. What the
-application adds is the plate, an expansion button and what the view follows.
-
-The screen puts a single `SelectionAction` in the snapshot. Its row is
-relative to the visible grid. The button sits above or below that row and
-stays inside the grid. A press sends the action back to the screen, which
-checks the selection before expanding it. The window then publishes the
-selection as it does after a drag.
-
-While a selection stands, `ui::selection` draws a plate of what it covers:
-columns, lines and characters, counted by `Terminal::selection_size` over the
-text the selection would copy, so the plate and the clipboard cannot disagree.
-
-The plate takes the corner the **moving end** of the selection is furthest
-from — `Terminal::selection_edge`, which is the pointer of a drag and the caret
-of the keys — and both the corner and its width fall on the cell grid, so it
-covers whole characters. A plate of the signals or of the times at that edge
-moves it past them (`ui::plates`, docs/signals.md).
-
-It is that end and not the pointer: a selection made with the keyboard has no
-pointer in it at all, and the pointer of a drag that is over walks off to a menu
-or another window while nothing about the selection changes. The end that moved
-last moves only when the selection does. While it is off the page,
-`UiState::selection_corner` is the corner the plate keeps.
+The widget counts nearby presses using the toolkit's time and distance
+limits. The emulator finds word, OSC 8, line and paragraph boundaries.
+The window draws handles at the visible ends of the range. It sends
+`SelectMoveEnd` while a handle moves and publishes the selection on release.
+The panel uses the edge with more clearance from the handles.
+See [selection gestures](../guide/selection.md).
 
 ## The selection as a mode
 
@@ -136,25 +117,21 @@ one way — `App::leave_selection` — however it was asked for:
 | the pointer | belongs to the selection: `mouse_reports` is off whatever the program on the line asked for, because a drag reported to the program picks out nothing |
 | the keyboard | reaches the device as it always did, and what it sends lets the selection go: somebody who sends something is done looking at it |
 | the status bar | carries `icons::SELECTION` in the error colour of the theme, beside the sign of trust, and a press on it lets the selection go |
-| the plate of the counts | stands for as long as the mode does; a selection of blank cells counts nothing and says so |
-| the two ends | are marked whatever `Settings.show_selection_ends` says |
+| the panel | shows the character count and actions when enabled |
+| the two ends | show draggable handles while visible |
 | the source | is not read: `Session::holds_for_selection`, because a page that moves under a selection is the picking going wrong |
 
 | what lets it go | |
 | --- | --- |
 | input sent to the device | `App::send_input`: keys, pastes of every kind — the selection itself among them, the first entry of the menu opened on it (`App::paste_selection`), which leaves the clipboard as it is — a dropped file typed in, a command from the history, the plate of several lines |
 | `Esc` | and that press alone does not reach the device |
-| a press on the plate of the counts | |
+| a tmux action | clears the selection before changing the view |
 | an entry of the menu of a link or of a file | what the selection was picked out for is done (`ui::menu::leave_selection`) |
 | a press on the sign in the status bar | |
 | a press in the terminal that selects nothing | the widget puts the selection away; `Shift` and a press grow it instead |
 
-Input is the rule, and a press is not: what ends the selection is bytes going
-out. A press that sends nothing leaves it standing — a modifier on its own, a
-key a binding claims, a key while a transfer holds the line. A binding is a
-command, and most of the commands there are to run over a selection are about
-the one standing. A middle button paste reads the selection before it sends it,
-so pasting the selection is what lets it go.
+Copy and block mode keep the selection. Paste reads the selected text
+before sending it. A click inside the selected text keeps it selected.
 
 On Linux the selection of the platform is the toolkit's. A selection made in
 the terminal goes to it as `OutputCommand::TextSelectionSettled`
@@ -279,7 +256,7 @@ controls under it against its right edge.
 | `ctrl+shift+enter` while it stands | nothing. The toolkit matches `ctrl+enter` against a press that also holds `Shift`, so `ui::block::sends` takes that press out of the events first: the key that opens a plate must not send what is in one |
 | which edge it stands against | `UiState::block_at_top`, moved by the button at the left end of the row and kept for as long as the window runs |
 | what it stands over | every other plate: they are drawn in `ui::plates::ORDER`, one layer below its `Foreground`, so a plate raised while a command is written cannot cover it. The menus and the windows that ask share its layer and stand over it when they open after it |
-| the carets read as control codes | the switch left of the one that sends. `UiState::block_caret` is where it stands while the plate does, and `SourceMemory::block_caret` is where it is kept: it is of the source and not of the window — docs/sources.md |
+| the carets read as control codes | the switch left of the one that sends. `UiState::block_caret` is where it stands while the plate does, and `SourceMemory::block_caret` is where it is kept: it is of the source and not of the window — docs/architecture/sources.md |
 | the first frame | `UiState::block_drawn`: the keys are read in `logic` and the plate is drawn in `ui`, so the press that opened it is still in the events when it first stands, and a plate that answered keys on that frame would answer that one |
 
 The plate is drawn from `ui::draw` with what is left of the window once the
@@ -304,9 +281,9 @@ return added after a bootloader fed a key or a shell handed the end of its input
 would be a line nobody typed. The whole of it is one
 entry of `history::List::Source` and not of the commands added by hand: this is
 a command that ran here, and the one thing wanted of it later is to run it
-again. The switch goes into that entry as `Entry::caret` — docs/sources.md — so
+again. The switch goes into that entry as `Entry::caret` — docs/architecture/sources.md — so
 the plate of the command says the carets of it were bytes. What a change to this
-plate has to be read against in the history is in ARCHITECTURE.md.
+plate has to be read against in the history is in docs/architecture/README.md.
 
 ## The menu
 
@@ -458,7 +435,7 @@ was found — the name a person reads, the name of its directory, which ways it
 carries a file — gives each row the button that opens that directory, and says
 underneath what could not be read as a script at all. Beside them stand the two
 things somebody writing one wants: read the directories again, and open the
-directory of one's own. `docs/scripts.md` is the subject.
+directory of one's own. `docs/architecture/scripts.md` is the subject.
 
 The third button is *Reset form saving*. A form told not to ask again stops
 coming up, and a window that does not come up has nothing in it to press, so
@@ -473,7 +450,7 @@ alike.
 The block *tmux* follows the sequences (`ui::settings::tmux`). Its rows are
 switches, and under each, in place of a hint, a line that says what the switch
 does in the position it stands in: `tmux.history`, history loaded by
-scrolling or on demand (`docs/tmux.md`, *History on demand*);
+scrolling or on demand (`docs/architecture/tmux.md`, *History on demand*);
 `tmux.pause`, with `tmux.pause_after` in its line (*Flow control*); and
 `tmux.focus_follows_mouse`, the focus moved by the pointer or by a press
 (*Panes side by side*); `tmux.keys`, the prefix of tmux (*The keys*). The time
@@ -481,7 +458,7 @@ of a repeat, `tmux.repeat_time`, is a number with a line under it. The shade of 
 a slider with a line under it that does not change.
 
 A few settings are on no page at all and are edited in the configuration file:
-`docs/config-only.md`.
+`docs/reference/config-only.md`.
 
 ## The button of tmux
 
@@ -492,12 +469,12 @@ names the line, which is the same with tmux on it or not.
 | state | look | hint | pressed |
 | --- | --- | --- | --- |
 | entering | `⊞ ⋯ 12`: the sign, the dots of waiting, the bytes typed and held | `status.tmux_entering_hint` | gives up: what came is shown as text, what was typed is sent |
-| standing | `🗖 1: vim`: the window shown; `⊟ 1.1 bash`, the pane shown of a window of several; `⊞` before the window is known; `  🔔2` after it, in the colour of the selection, while windows call | `status.tmux_calling_hint` while windows call | the menu of tmux (`docs/tmux.md`) |
+| standing | `🗖 1: vim`: the window shown; `⊟ 1.1 bash`, the pane shown of a window of several; `⊞` before the window is known; `  🔔2` after it, in the colour of the selection, while windows call | `status.tmux_calling_hint` while windows call | the menu of tmux (`docs/architecture/tmux.md`) |
 | leaving | `⊞ ⋯ 12` | `status.tmux_leaving_hint` | the plain terminal at once |
 
 `RX −14 s` stands beside `TX` while the screen of a pane of tmux is a second or
 more behind and `tmux.pause` is on: grey while nothing is lost, red once output
-was thrown away; pressed, what piled up is skipped (`docs/tmux.md`, *Flow
+was thrown away; pressed, what piled up is skipped (`docs/architecture/tmux.md`, *Flow
 control*).
 
 `icons::TMUX` is U+229E, a square cut in four as tmux shows its panes.

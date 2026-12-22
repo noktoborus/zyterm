@@ -162,7 +162,7 @@ const TMUX_WHEEL_REST: f64 = 0.3;
 /// The wheel over the button of tmux walks the windows of the session shown,
 /// up the one before, round past either end. Each window is shown as it is
 /// at once; once the wheel rests, tmux is told the one it stopped on
-/// (`docs/tmux.md`).
+/// (`docs/architecture/tmux.md`).
 fn tmux_wheel(app: &mut App, ui: &egui::Ui, response: &egui::Response) {
     let id = response.id.with("wheel");
     let now = ui.input(|input| input.time);
@@ -1427,7 +1427,7 @@ fn line_state(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// How far the screen of a pane of tmux is behind the other end, and the way
-/// to skip what piled up: `RX −14 s`, beside `TX` as its mirror (`docs/tmux.md`).
+/// to skip what piled up: `RX −14 s`, beside `TX` as its mirror (`docs/architecture/tmux.md`).
 ///
 /// Grey while nothing is lost yet; red once tmux paused the pane shown and
 /// threw output away. It stands from a second behind, and only while

@@ -12,7 +12,7 @@ trap 'rm -rf "$STAGE"' EXIT
 make install PREFIX=/usr DESTDIR="$STAGE"
 install -Dm644 LICENSE "$STAGE/usr/share/doc/zyterm/copyright"
 mkdir "$name"
-cp -r "$STAGE/usr/bin/." README.md LICENSE assets scripts "$name/"
+cp -r "$STAGE/usr/bin/." README.md LICENSE docs assets scripts "$name/"
 for manifest in "$name"/zyterm-plugins/*/plugin.json; do
     plugin=$(basename "$(dirname "$manifest")")
     target/release/zyt-plugin-test run "$manifest" "plugins/$plugin/scenario.json"

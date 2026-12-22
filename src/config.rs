@@ -1031,7 +1031,7 @@ pub struct TmuxSettings {
     #[serde(default)]
     pub pause: bool,
     /// How far behind is falling behind, in seconds; in the file and not on the
-    /// page (`docs/config-only.md`), read while `pause` is on.
+    /// page (`docs/reference/config-only.md`), read while `pause` is on.
     #[serde(default = "default_pause_after")]
     pub pause_after: u32,
     /// How much a pane of tmux drawn beside the one the keys go to is shaded,
@@ -1134,7 +1134,7 @@ pub const DEFAULT_SCREEN_OVERFLOW_ROWS: usize = 200;
 ///
 /// A margin rather than a figure, because what is worth keeping past the edge
 /// is what a larger window would show next, and a screen thousands of cells
-/// past anything that can be shown is not paid for (`docs/config-only.md`).
+/// past anything that can be shown is not paid for (`docs/reference/config-only.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScreenOverflow {
     /// Cells past the columns of the area.
@@ -1487,12 +1487,12 @@ pub struct Settings {
     /// takes its size; nothing is held back at zero.
     ///
     /// It is in the configuration file and not on the page
-    /// (`docs/config-only.md`): it is a figure nobody looks for until a resize
+    /// (`docs/reference/config-only.md`): it is a figure nobody looks for until a resize
     /// leaves something behind.
     #[serde(default = "default_resize_delay")]
     pub resize_delay: u64,
     /// How far the screen of a pane of tmux may reach past the area; in the
-    /// configuration file and not on the page (`docs/config-only.md`).
+    /// configuration file and not on the page (`docs/reference/config-only.md`).
     #[serde(default)]
     pub screen_overflow: ScreenOverflow,
     /// What is of tmux in control mode alone.

@@ -15,7 +15,7 @@ READ   RULE is binding. WHY is context, not negotiable. EX is literal.
 
 RULE product = ZYTerm, a desktop terminal for serial ports and the local console
 REF  README.md
-REF  ARCHITECTURE.md
+REF  docs/architecture/README.md
 
 RULE app.id = ru.styxheim.zyterm
 WHY  the desktop matches a window to the program by one name, and a window
@@ -50,7 +50,7 @@ RULE plugins.sources = Rust cdylibs in `plugins/console`, `plugins/containers` a
 THEN load only the shipped libraries for these sources from `zyterm-plugins` beside the program
 THEN run `make plugins` before local runs and tests
 RULE plugins.runner = `src/bin/zyt-plugin-test.rs`, the standalone source tests
-REF  docs/plugins.md
+REF  docs/architecture/plugins.md
 RULE experiments = experiments/*, a workspace member each, none of them depended on
 EXC  the slow line tests run the binary of `experiments/pty-throttle` as the
      command of a console (`RULE test.slow_line`); nothing links it, so no
@@ -79,7 +79,7 @@ EX+  serial-driver, ptry-driver, zyt-script -> zyt-bytes
                                      the buffer of payload they share, a crate
                                      of its own
 EX-  serial-driver -> zyt-config
-REF  ARCHITECTURE.md
+REF  docs/architecture/README.md
 
 RULE crate.knowledge : a library crate knows nothing of the interface, the configuration files or the other crates' types
 EX+  zyt_term::ClipboardAccess, the crate's own type
@@ -122,7 +122,7 @@ RULE size.goal : the least code that does the work; a feature is kept, its
 WHY  every line is read again by each agent and each person who works here
 THEN `tools/inventory.sh size` before the work and `size <rev>` after it; the
      commit body names the growth of code when it is more than 100 lines
-REF  docs/tools.md
+REF  docs/development/tools.md
 
 RULE size.reuse : before new code, look for code that does the same
 THEN `rg`, `ast-grep`, `tools/inventory.sh map`; extend what is there
@@ -163,8 +163,8 @@ REF  `cargo fmt --all --check` says whether it was run, and changes nothing
 
 ## Documentation files
 
-RULE doc.files = README.md, ARCHITECTURE.md, docs/*.md, crates/*/README.md,
-     plugins/*/*-driver/README.md, docs/arch/showcase/shots/*.scheme
+RULE doc.files = README.md, docs/**/*.md, crates/*/README.md,
+     plugins/*/*-driver/README.md
 RULE doc.lang = english, plain and technical
 RULE doc.plans = the branch `plans`, the work that is put off, one file a
      subject, a history of its own
@@ -173,7 +173,7 @@ THEN a part that is built leaves `plans`; main carries no plan
 RULE text.lang = simplified english with no filler: short sentences, common
      words, one idea a sentence, nothing said for its sound
 THEN applies to every text written into this repository: docs/, the plans,
-     the READMEs, the schemes, comments, messages of the log, commit
+     the READMEs, the diagrams, comments, messages of the log, commit
      messages
 EXC  AGENTS.md: the notation of its head
 EX+  The worker does not scan for a network port. "Found" means "connected".
@@ -236,23 +236,21 @@ WHY  a number written twice goes out of date in one of the two places
 EX+  `DEFAULT_READ_INTERVAL`
 EX-  thirty-one milliseconds
 
-RULE doc.subject : README is what the program does, ARCHITECTURE and its
-     chapters are how it is built, a crate README is that crate's surface
-THEN a decision with a reason goes to the chapter of its subject; a feature goes
-     to README; what a caller has to know to use a crate goes to its README
-REF  README.md, ARCHITECTURE.md, docs/
+RULE doc.readme : keep the root README short
+THEN describe the project, its goals and supported platforms
+THEN link to the documentation, build steps, releases and license where present
+RULE doc.layout : index the topics in `docs/README.md`
+THEN keep user tasks in `docs/guide/`, build and install steps in `docs/build/`
+THEN keep the design in `docs/architecture/`, tools and tests in
+     `docs/development/` and settings in `docs/reference/`
+THEN create only the topics the project needs
+RULE doc.screenshots : show the running application in the README of ZYTerm
+THEN use demo data, descriptive alt text and relative links to `docs/screenshots/`
+THEN leave out local names, addresses, tokens and other private data
+THEN check links after a move
 
-RULE doc.chapters : ARCHITECTURE.md is an index — the crates, the threads, the
-     data path, the identity, the errors — and every other subject of it is a
-     file of `docs/`
-WHY  a documentation file is read for one answer and read whole; one subject is
-     a hundred lines where the whole of it is a thousand
-THEN write the chapter in `docs/<subject>.md`, name it in the table at the head
-     of ARCHITECTURE.md, and leave in the index only what the chapters are read
-     against
-EX+  docs/ports.md, named in the table as the port state machine
-EX-  a tenth section added to ARCHITECTURE.md
-REF  ARCHITECTURE.md
+RULE doc.diagrams : keep Mermaid diagrams in the chapter they explain
+THEN keep review notes and gallery files outside the repository
 
 RULE doc.once : one thing is written down in one file; the others name it and
      say where it is
@@ -270,22 +268,9 @@ REF  crates/zyt-term/README.md
 RULE doc.current : a documentation file says what the code does now
 WHY  a file that describes what was taken out is read as a description of what
      is there
-THEN change the file with the code, in the same commit; delete what is gone
+THEN update text, diagrams and screenshots with the code in the same commit
+THEN delete what is gone
 EX-  a paragraph about a control the status bar no longer has
-
-RULE doc.schemes = docs/arch/showcase/shots/*.scheme, the schemes of threads,
-     buffers and states agreed with the user
-THEN a scheme agreed with the user is kept here, in english
-THEN its first line names its subsystems and their paths:
-     `# subsystems: <subsystem> (<paths>), ...`; a `note Subsystems:` says them
-     on the page
-THEN a view `Now` draws the code; a view `Plan` draws a plan file, named in
-     the second line
-THEN it changes with the code or the plan it draws, in the same commit
-     (`RULE doc.current`); a view of a plan that was built becomes `Now`
-THEN it is checked by the checker of schemes, never by a look at a page;
-     what a viewer writes beside it is not tracked
-     (`docs/arch/showcase/.gitignore`)
 
 ## Comments
 
@@ -337,7 +322,7 @@ THEN ship it in `scripts/`, install it with `make install`, and let a copy in
      the configuration directory stand in for it
 EX+  scripts/shell-transfer.lua
 EX-  a protocol of the product written in Rust and reachable only by rebuilding
-REF  docs/scripts.md
+REF  docs/architecture/scripts.md
 REF  scripts/README.md
 
 RULE icon.glyph : declare each interface icon in src/ui/icons.rs
@@ -353,7 +338,7 @@ RULE payload.transport = a swapped buffer (`zyt_bytes::ByteSwap`), whole chunks
 WHY  one short lock and one pointer swap per portion, no allocation in steady
      state
 EX-  a channel, a queue or a socket carrying payload bytes
-REF  ARCHITECTURE.md, docs/data-path.md
+REF  docs/architecture/README.md, docs/architecture/data-path.md
 
 RULE channel.content : a channel carries control information only
 EX+  state changes, errors, progress
@@ -369,13 +354,13 @@ THEN the window reads the board (`Session::content`, the values) and asks by
      `ScreenCommand`; a question is answered on a later frame with its
      `session::Purpose`
 EX-  the window holding a `Terminal`, or waiting for an answer of the screen
-REF  ARCHITECTURE.md, *Threads*
+REF  docs/architecture/README.md, *Threads*
 
 RULE run.stop : no clock ends a run in the window; Cancel asks the script,
      Force ends it at once
 THEN a stop with nobody at the plate — a disconnect, another source, the
      window closing — is a Force; every forced end is a line in the log
-REF  docs/scripts.md, *Stopping one*
+REF  docs/architecture/scripts.md, *Stopping one*
 
 RULE ui.name : every widget carries a name a screen reader can read
 WHY  egui names a widget for accesskit by the text drawn on it: an icon is read
@@ -391,7 +376,7 @@ EXC  the terminal of `zyt-term-egui` gives accesskit nothing of what it shows,
 EXC  the number field egui draws inside a `Slider` has an identifier of its
      own that is not reachable from outside; the slider carries the name and
      the value
-REF  docs/ui.md, *What a screen reader reads*
+REF  docs/architecture/ui.md, *What a screen reader reads*
 
 ## Serial ports
 
@@ -410,7 +395,7 @@ THEN `PortId` stays an enum of kinds, each with its text form `kind:…`, so a
      network port is one more kind
 EX+  /dev/ttyACM1 → path:/dev/ttyACM1, its name `LILYGO UART` from iInterface
 EX-  following a device by vendor, product and serial number
-REF  docs/ports.md
+REF  docs/architecture/ports.md
 
 ## Configuration
 
@@ -512,7 +497,7 @@ THEN these are checked on a display (`RULE gui.display`) when a change touches
      the primary selection, input methods, files dropped, focus and size given by
      the desktop, the scale of the screen, the repaint woken from a thread, the
      identity of the window on the desktop, the tree accesskit hands the
-     desktop (docs/ui.md, *What a screen reader reads*)
+     desktop (docs/architecture/ui.md, *What a screen reader reads*)
 
 ## Slow line tests
 
@@ -599,11 +584,11 @@ RULE journal.private : a journal of the line holds everything typed and
      received, passwords too
 THEN a journal is never committed, nor quoted into a commit, a test or a
      document, before it is read and what is private taken out
-REF  docs/journal.md
+REF  docs/development/journal.md
 
 ## Tools
 
-RULE tools = docs/tools.md, which tool to use for which task
+RULE tools = docs/development/tools.md, which tool to use for which task
 THEN a new tool goes to that file, with its version
 RULE tools.read : a summary is read before a file; a file is opened only
      when the summary does not answer

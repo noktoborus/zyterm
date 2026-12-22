@@ -166,7 +166,7 @@ settings have it. A name that is none of these is an error.
 
 `zyt.line.resize(columns, rows)` gives the line the size of a far terminal and
 answers whether it took it: a console takes it, with the grid
-(`docs/terminal.md`, *Resizing*); a serial port answers false.
+(`docs/architecture/terminal.md`, *Resizing*); a serial port answers false.
 
 `zyt.port` drives the serial port behind the line, from the thread of the
 script: `params()` and `set_params{baud, data_bits, parity, stop_bits, flow}`
@@ -193,7 +193,7 @@ changed.
 
 `zyt.progress.*` is a fourth and it is not text: it writes the progress of the
 run, which is apart from what a program of the device says through OSC 9;4
-(`docs/transfer.md`).
+(`docs/architecture/transfer.md`).
 
 ## Asking something
 
@@ -239,7 +239,7 @@ for, and the dialog of the file system is what answers it — a path typed by ha
 is a path that is wrong by one letter. The button carries what the script called
 the row and stands where the labels do, a label beside it saying the same thing
 twice; what was picked is read beside it, whole on the pointer. How the window
-waits while that dialog stands is `docs/ui.md`.
+waits while that dialog stands is `docs/architecture/ui.md`.
 
 What a run carries is asked differently: `zyt.ui.pick{ kind, title, name }`
 puts up the dialog of the file system on its own — one file, any number of

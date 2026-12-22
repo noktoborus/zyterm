@@ -2,7 +2,7 @@
 
 How a desktop reaches the program: the icon the executable carries, and the
 item a file manager shows for a folder. The one name all of it is written under
-is `main::APP_ID`, and the table of what carries it is in `ARCHITECTURE.md`.
+is `main::APP_ID`, and the table of what carries it is in `docs/architecture/README.md`.
 
 ## The icon of the executable
 

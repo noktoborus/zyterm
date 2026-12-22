@@ -1,6 +1,6 @@
 # Data path
 
-The shape of the path is in `ARCHITECTURE.md`. This chapter is the size of the
+The shape of the path is in `docs/architecture/README.md`. This chapter is the size of the
 buffer, how long the bytes wait in it, and what asks for a frame.
 
 ## Script I/O
@@ -46,7 +46,7 @@ source. A source that fills it stops being read instead (`ByteSwap::fill`):
 | full | waits for room, no read at all |
 
 The screen leaves a reading until later while a selection stands on the page,
-until it goes (`docs/ui.md`). The bytes gather where they were produced and the
+until it goes (`docs/architecture/ui.md`). The bytes gather where they were produced and the
 buffer is what bounds the gathering.
 
 The worker reads what fits and no more, and what a read brought goes in whole:

@@ -11,9 +11,9 @@ so a key is found there to be edited once the program has run.
 
 | key | unit | default | subject |
 | --- | --- | --- | --- |
-| `resize_delay` | milliseconds | `config::DEFAULT_RESIZE_DELAY`, held to `config::MAX_RESIZE_DELAY` | `docs/terminal.md`, *Resizing* |
-| `screen_overflow.columns`, `screen_overflow.rows` | cells past the area | `config::DEFAULT_SCREEN_OVERFLOW_COLUMNS`, `config::DEFAULT_SCREEN_OVERFLOW_ROWS` | `docs/tmux.md`, *A window of another size* |
-| `tmux.pause_after` | seconds | `config::DEFAULT_PAUSE_AFTER` | `docs/tmux.md`, *Flow control* |
+| `resize_delay` | milliseconds | `config::DEFAULT_RESIZE_DELAY`, held to `config::MAX_RESIZE_DELAY` | `docs/architecture/terminal.md`, *Resizing* |
+| `screen_overflow.columns`, `screen_overflow.rows` | cells past the area | `config::DEFAULT_SCREEN_OVERFLOW_COLUMNS`, `config::DEFAULT_SCREEN_OVERFLOW_ROWS` | `docs/architecture/tmux.md`, *A window of another size* |
+| `tmux.pause_after` | seconds | `config::DEFAULT_PAUSE_AFTER` | `docs/architecture/tmux.md`, *Flow control* |
 
 ## `resize_delay`
 

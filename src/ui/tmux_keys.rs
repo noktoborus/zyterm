@@ -1,4 +1,4 @@
-//! The keys of tmux in its mode (`docs/tmux.md`, *The keys*): what each does,
+//! The keys of tmux in its mode (`docs/architecture/tmux.md`, *The keys*): what each does,
 //! the plate of what can be pressed next and the numbers of the panes.
 
 use std::time::{Duration, Instant};

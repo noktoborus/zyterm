@@ -60,7 +60,7 @@ asked ──► set_params ──► the driver ──► read back ──► Po
   asked speed in `termios` even when the device refused it.
 - `PortSupervisor::apply_params`, `apply_rts` and `apply_dtr` wait, up to
   `APPLY_LIMIT`, for what the driver has after them; a script calls them
-  (`docs/scripts.md`). A closed port answers `Disconnected` and keeps nothing.
+  (`docs/architecture/scripts.md`). A closed port answers `Disconnected` and keeps nothing.
   The window does not wait (`RULE ui.thread`); its commands carry no answer.
   Commands are taken in order, and the last one wins.
 
@@ -88,7 +88,7 @@ the driver; `Down` and `Up` are a line set by hand.
   keeps the level the driver reports, so the line does not move. Handing it
   back puts the line on the level the driver gave it on open
   (`plugins/serial/serial-driver/README.md`).
-- A script sets the holds too (`docs/scripts.md`), so a line a telnet client
+- A script sets the holds too (`docs/architecture/scripts.md`), so a line a telnet client
   sets is set by hand. It is not written into the file. RFC 2217 has no way to
   hand a line back.
 

@@ -15,7 +15,7 @@
 #                                      the options of `cargo modules structure`,
 #                                      `--bin zyterm --max-depth 1` for the binary
 #
-# The tools of docs/tools.md are on PATH.
+# The tools of docs/development/tools.md are on PATH.
 
 set -euo pipefail
 

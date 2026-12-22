@@ -1,5 +1,5 @@
 //! Whether tmux answers: the commands held while it is silent, and what came
-//! on the line once something else speaks there (`docs/tmux.md`, *When tmux
+//! on the line once something else speaks there (`docs/architecture/tmux.md`, *When tmux
 //! does not answer*).
 
 use std::time::{Duration, Instant};

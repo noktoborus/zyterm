@@ -1,4 +1,4 @@
-//! A journal of the line of zyterm (`docs/journal.md` of zyterm), played
+//! A journal of the line of zyterm (`docs/development/journal.md` of zyterm), played
 //! through the splitter and the client as the window plays the line.
 //!
 //! Every recorded session of `tests/data` is written as a journal — a shell

@@ -1,5 +1,5 @@
 //! The journals of debugging, files in the directory `debug.journal_dir`
-//! names (`docs/journal.md`).
+//! names (`docs/development/journal.md`).
 //!
 //! The journal of the line holds every byte of the line, both ways, so that a
 //! session can be played again; the journal of messages holds what the `log`

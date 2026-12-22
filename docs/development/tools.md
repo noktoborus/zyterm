@@ -5,15 +5,16 @@ in `AGENTS.md`.
 
 Each tool is a command on PATH, of the version this file names.
 
-## Development shell
+## Local tools
 
-On x86-64 Linux, run `nix develop`. The shell provides Rustup and uses its
-active toolchain. With a fresh Rustup installation, run these once:
+See [build and install](../build/README.md) for the release build.
+For local development with Rustup, install these tools:
 
 ```sh
 rustup default stable
 rustup component add clippy rustfmt llvm-tools-preview
 rustup target add x86_64-pc-windows-gnu
+cargo install --locked cargo-audit cargo-shear
 cargo install --locked rustloc --version 0.29.0
 ```
 
@@ -98,7 +99,7 @@ Each experiment answers one question. None of them is a part of the program.
 
 ## Native source tests
 
-Use `zyt-plugin-test` (package version) for ABI v1. See `docs/plugins.md`.
+Use `zyt-plugin-test` (package version) for ABI v1. See `docs/architecture/plugins.md`.
 
 ## Window input on Linux
 

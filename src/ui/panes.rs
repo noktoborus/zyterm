@@ -1,5 +1,5 @@
 //! The panes of a window of tmux drawn side by side, as the layout of tmux
-//! puts them (`docs/tmux.md`, *Panes side by side*): the pane the keys go to
+//! puts them (`docs/architecture/tmux.md`, *Panes side by side*): the pane the keys go to
 //! is the main view of `ui::terminal`; this draws the others, shaded and with
 //! no cursor, and the dividers between them, which a drag moves.
 
@@ -47,7 +47,7 @@ pub fn window_output(
 const SILENT_DASH: (f32, f32, f32) = (2.0, 6.0, 4.0);
 
 /// Frames every pane in red dashes while tmux is silent
-/// (`docs/tmux.md`, *When tmux does not answer*): what is seen is not what
+/// (`docs/architecture/tmux.md`, *When tmux does not answer*): what is seen is not what
 /// tmux has now, and what is typed is held. With one pane, its grid.
 pub fn frame_silent(
     ui: &egui::Ui,

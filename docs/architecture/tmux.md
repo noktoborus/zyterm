@@ -367,7 +367,7 @@ ctrl+b ──► the plate of hints ──┬─ a binding ─────► it
 - Closing asks nothing. The menu of tmux keeps asking twice.
 - A focus key sends nothing, as a press on a pane does.
 - A key is read by its place on a US keyboard, whatever the layout
-  (`docs/ui.md`, *Key bindings*): `%` is `shift+5`, and `{` works on a layout
+  (`docs/architecture/ui.md`, *Key bindings*): `%` is `shift+5`, and `{` works on a layout
   that cannot type it.
 - The plate is built from the key map, so a changed binding shows itself.
 - The plate shows what can act, and a key it does not show does nothing
@@ -533,7 +533,7 @@ The widget reports where the grid stands and which sides are cut
 (`ui::terminal::margins`).
 
 A pane is held to the area and a margin past it, `screen_overflow`
-(`docs/config-only.md`), each side apart: the size of a pane comes from the
+(`docs/reference/config-only.md`), each side apart: the size of a pane comes from the
 other end of the line, tmux allows 10000x10000, and a screen costs its columns
 times its rows whatever the scrollback budget says. What is past the limit is
 cut and tmux is not told. The limit moves with the area: a window of this
@@ -661,7 +661,7 @@ this side alone. Everything else chosen is dropped.
 ## What it says
 
 Nothing of the mode is printed into a terminal; it goes to the desktop
-(`docs/ui.md`, *What the window says, and where*): a start that failed with its
+(`docs/architecture/ui.md`, *What the window says, and where*): a start that failed with its
 reason, a tmux too old, control mode inside a pane, tmux gone from the line.
 
 ## The switch
@@ -728,12 +728,12 @@ of the protocol themselves (`tmux-cc probe`, `experiments/tmux-cc`):
 | `refresh-client -A '%P:off'` | from 3.4 tmux stops reading a pane no client takes the output of, and its program blocks: not used |
 
 Not yet checked on a Windows machine: the ConPTY the package carries
-(`docs/sources.md`, *Consoles*).
+(`docs/architecture/sources.md`, *Consoles*).
 
 ## Memory
 
 Once its buffers stand at their size the data path allocates nothing, with the
-mode as without it (`docs/data-path.md`). A line of `%output` is decoded in
+mode as without it (`docs/architecture/data-path.md`). A line of `%output` is decoded in
 place in the buffer of the line, a line cut by the end of a chunk waits in the
 client, and the output of a pane gathers in its inbox and is fed in the turn
 of the screen;
@@ -747,7 +747,7 @@ buffers are.
 | what | where |
 | --- | --- |
 | the mode | `OscSettings::tmux_control`, *The switch* |
-| how far a pane may reach past the area | `screen_overflow`, the file (`docs/config-only.md`) |
+| how far a pane may reach past the area | `screen_overflow`, the file (`docs/reference/config-only.md`) |
 | history by scrolling or on demand | `tmux.history`, the block *tmux* |
 | a pane that falls behind is paused | `tmux.pause`, the block *tmux*; how far behind, `tmux.pause_after`, the file |
 | the shade of the panes out of focus | `tmux.shade`, the block *tmux* |

@@ -11,7 +11,7 @@
 | progress (OSC 9;4) | the bar of the status bar, and the taskbar |
 | colours (OSC 4, 10, 11, 12, 104, 110–112) | the palette of the terminal |
 | pictures (DCS q, sixel) | the setting below, one of three |
-| the display mode of pictures (CSI ? 80 h, l, $ p) | where a picture is placed (docs/terminal.md) |
+| the display mode of pictures (CSI ? 80 h, l, $ p) | where a picture is placed (docs/architecture/terminal.md) |
 | dark or light (CSI ? 2031 h, CSI ? 996 n) | the theme of the window |
 
 `Settings.osc` decides which are honoured, one choice per sequence and per kind
@@ -170,7 +170,7 @@ also the switch (`App::toggle_session_trusted`); on a line it cannot be pressed.
 Untrusted starts at copy-only clipboard, with notifications, title, links, local
 links and colours refused, keeping its shell marks, the progress of a program,
 and tmux control mode, which is what a device on a line runs it for
-(`docs/tmux.md`). What local links decide is under *Links* above.
+(`docs/architecture/tmux.md`). What local links decide is under *Links* above.
 
 ## The clipboard
 

@@ -38,13 +38,13 @@ while the grid keeps its size.
 
 The first size of the area is taken at once, so a window opened at another size
 than the configuration says does not show its first lines in a corner. The key
-is in the configuration file and not on the page: `docs/config-only.md`.
+is in the configuration file and not on the page: `docs/reference/config-only.md`.
 
 While a run holds the line the window does not size the grid. The run may
 give a console and the grid the size of a far terminal (`zyt.line.resize`,
-`docs/scripts.md`); the grid is held to the area and `screen_overflow` past
+`docs/architecture/scripts.md`); the grid is held to the area and `screen_overflow` past
 it, at least 2 by 1, and drawn as a window of tmux of another size
-(`docs/tmux.md`). When the run ends, the grid takes the size of the area and
+(`docs/architecture/tmux.md`). When the run ends, the grid takes the size of the area and
 the console is told it.
 
 ## Sixel pictures
@@ -197,7 +197,7 @@ these are is `crates/zyt-term/README.md`.
 
 A picture nobody draws can therefore be saved, handed to a viewer or copied:
 drawing is one thing done with a picture and not what makes it one. Which of the
-three a session gets is `docs/osc.md`; the rectangle of cells is taken for a
+three a session gets is `docs/architecture/osc.md`; the rectangle of cells is taken for a
 picture that is drawn, and a picture that is kept and not drawn stands as the
 line alone, because a rectangle of empty cells is screen a device was not given.
 

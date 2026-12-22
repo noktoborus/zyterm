@@ -1,7 +1,7 @@
 # Transfer and files
 
 A transfer is a script: what a script may call is
-`crates/zyt-script/README.md`, how one is found and run is `docs/scripts.md`,
+`crates/zyt-script/README.md`, how one is found and run is `docs/architecture/scripts.md`,
 and the scripts that ship are `scripts/README.md`. The file tasks and what each
 one guarantees are `crates/zyt-files/README.md`. This chapter is how the window
 runs them.
@@ -19,7 +19,7 @@ start ─► the script runs ─► the script ends
 
 What the script does in between is its own business, and that is the whole of
 the change: the two delays of a profile and the order they decided are now a
-`zyt.time.sleep` where the script wants one. `docs/scripts.md` carries what
+`zyt.time.sleep` where the script wants one. `docs/architecture/scripts.md` carries what
 happens to the line, the keyboard and the terminal while it runs, and how a
 run is stopped.
 
@@ -141,7 +141,7 @@ A right click asks the terminal what is under the pointer, every time:
 | a share, *Local links* off | copy address, copy text, terminal entries |
 | any other link | open, open with, copy, terminal entries |
 
-What is a file of this machine and what is a link is in docs/osc.md, *Links*.
+What is a file of this machine and what is a link is in docs/architecture/osc.md, *Links*.
 
 The first plate names what the menu is about and cannot be chosen. The link
 comes from the click that opened the menu and nothing else. A program grabbing
