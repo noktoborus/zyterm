@@ -119,6 +119,14 @@ impl Sink for State {
             }
             Command::Capture {
                 pane,
+                part: Part::History { .. },
+            } => {
+                if let Some(entry) = self.panes.get_mut(&pane) {
+                    entry.capture_end();
+                }
+            }
+            Command::Capture {
+                pane,
                 part: Part::Saved,
             } => {
                 if let Some(entry) = self.panes.get_mut(&pane) {

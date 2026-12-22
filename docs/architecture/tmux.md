@@ -116,7 +116,9 @@ It is written into a terminal made anew at the size `display -p` gives:
 
 `-J` joins wrapped lines, which wrap again at the width of the pane and are
 copied as one line. `\r` clears a pending wrap, so a line of the full width is
-not wrapped twice.
+not wrapped twice. Within one capture, tmux sends only changes to text
+attributes. Keep colours and styles across rows and reset them at the end
+of the reply, before the next capture or live output.
 
 | state | its `%output` |
 | --- | --- |

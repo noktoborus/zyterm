@@ -327,14 +327,19 @@ impl Pane {
             _ => self.inbox.extend_from_slice(b"\r\n"),
         }
         self.inbox.extend_from_slice(line);
-        self.inbox.extend_from_slice(b"\x1b[m");
         true
+    }
+
+    /// tmux carries SGR across rows of one capture, but each reply starts fresh.
+    pub fn capture_end(&mut self) {
+        self.inbox.extend_from_slice(b"\x1b[m");
     }
 
     /// The end of the screen under the alternate one: the cursor the program
     /// left there is put back, and `?1049h` saves it as the program's own did,
     /// so `?1049l` brings that screen back when the program leaves.
     pub fn saved_screen_end(&mut self) {
+        self.capture_end();
         self.lines = 0;
         let Some(modes) = &self.modes else {
             return;
@@ -351,6 +356,7 @@ impl Pane {
     /// The end of the visible screen: the modes and the cursor, and the pane
     /// is fresh.
     pub fn visible_screen_end(&mut self) {
+        self.capture_end();
         self.lines = 0;
         if let Some(modes) = &self.modes {
             write_modes(modes, &mut self.inbox);
@@ -475,6 +481,22 @@ mod tests {
         assert_eq!(text(&mut pane.terminal), ["$ ls", "a b", "red", ""]);
         let cursor = pane.terminal.content().cursor.expect("the cursor is shown");
         assert_eq!((cursor.column, cursor.row), (2, 1));
+    }
+
+    #[test]
+    fn captured_background_crosses_rows_but_stops_before_live_output() {
+        let mut pane = Pane::loading(terminal(20, 4), NO_LIMIT);
+        assert!(pane.take_modes(MODES_OF_A_SHELL));
+        assert!(pane.screen_line(b"\x1b[48;5;236mfirst"));
+        assert!(pane.screen_line(b"\x1b[33mnext"));
+        pane.visible_screen_end();
+        pane.output(b"X");
+        pane.flush();
+        let screen = pane.terminal.content();
+        assert_eq!(screen.cell(0, 1).unwrap().bg, zyt_term::Color::Indexed(236));
+        let live = screen.cell(2, 1).unwrap();
+        assert_eq!(live.ch, 'X');
+        assert_eq!(live.bg, zyt_term::Color::Background);
     }
 
     #[test]
