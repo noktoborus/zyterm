@@ -219,7 +219,10 @@ pub fn run(app: &mut App, key: TmuxKey) {
         return;
     }
     match key {
-        TmuxKey::Numbers => app.ui.tmux_keys.numbers = Some(Instant::now() + NUMBERS_TIME),
+        TmuxKey::Numbers => {
+            app.leave_selection();
+            app.ui.tmux_keys.numbers = Some(Instant::now() + NUMBERS_TIME);
+        }
         TmuxKey::RenameWindow => {
             if let Some(window) = menu.window {
                 ask_rename(app, Renamed::Window(window));

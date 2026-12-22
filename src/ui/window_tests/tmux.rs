@@ -10,6 +10,25 @@ const WINDOWS: &str = "$0 @0 0 1 0 %0 sh";
 const PANES: &str = "$0 @0 %0 0 0 sh\n$0 @0 %1 0 1 bash";
 const TWO_PANES: &str = "8205,80x24,0,0{40x24,0,0,0,39x24,41,0,1}";
 
+fn select_text(window: &mut super::Window) {
+    window
+        .harness
+        .state_mut()
+        .session
+        .test_terminal()
+        .selection_start(zyt_term::SelectionKind::Simple, 0, 0)
+        .unwrap();
+    window.step_until("selection active", |window| {
+        window.harness.state().session.content().selecting
+    });
+}
+
+fn wait_for_selection_to_clear(window: &mut super::Window) {
+    window.step_until("selection cleared", |window| {
+        !window.harness.state().session.content().selecting
+    });
+}
+
 #[test]
 fn a_pane_of_a_window_of_two_is_chosen_from_the_menu_of_tmux() {
     let mut window = window();
@@ -68,7 +87,10 @@ fn the_pane_shown_is_split_zoomed_and_moved_out_from_the_top_of_the_menu() {
         ("tmux.zoom", "resize-pane -Z -t %0"),
         ("tmux.break_pane", "break-pane -s %0"),
     ] {
+        select_text(&mut window);
         window.open_tmux_menu("\u{229f} 0.0 sh", WINDOWS, PANES);
+        wait_for_selection_to_clear(&mut window);
+        select_text(&mut window);
         assert!(
             window.shows(&t!("tmux.split_one_above")),
             "at the top level"
@@ -76,6 +98,7 @@ fn the_pane_shown_is_split_zoomed_and_moved_out_from_the_top_of_the_menu() {
         window.harness.get_by_label(&t!(entry)).click();
         let sent = window.wait_written(command);
         assert!(sent.contains(command), "{entry}: {sent}");
+        wait_for_selection_to_clear(&mut window);
         window.device_says(&replies(90, &[""]));
         window.harness.run_steps(3);
     }
@@ -92,6 +115,7 @@ fn the_panes_stand_side_by_side_the_divider_drags_and_a_press_takes_the_focus() 
     window.step_until("the divider", |window| window.shows(&divider));
     window.written();
 
+    select_text(&mut window);
     let at = window.harness.get_by_label(&divider).rect().center();
     let to = at - egui::vec2(80.0, 0.0);
     for (event, pos) in [("press", at), ("move", to), ("release", to)] {
@@ -109,8 +133,10 @@ fn the_panes_stand_side_by_side_the_divider_drags_and_a_press_takes_the_focus() 
     }
     let sent = window.wait_written("resize-pane");
     assert!(sent.contains("resize-pane -t %0 -x "), "{sent}");
+    wait_for_selection_to_clear(&mut window);
     window.device_says(&replies(90, &[""]));
 
+    select_text(&mut window);
     let beside = at + egui::vec2(120.0, 0.0);
     window.harness.event(egui::Event::PointerMoved(beside));
     window.harness.event(egui::Event::PointerButton {
@@ -132,6 +158,28 @@ fn the_panes_stand_side_by_side_the_divider_drags_and_a_press_takes_the_focus() 
         !window.written().contains("select-pane"),
         "the focus is this side's alone"
     );
+    window.step_until("selection cleared in the pane left", |window| {
+        window
+            .harness
+            .state()
+            .session
+            .beside(zyt_tmux::PaneId(0))
+            .is_some_and(|snapshot| !snapshot.page().selecting)
+    });
+}
+
+#[test]
+fn the_tmux_app_action_clears_the_selection() {
+    let mut window = window();
+    window.in_tmux(WINDOWS, PANES, "$ ls");
+    select_text(&mut window);
+    let context = window.harness.ctx.clone();
+    window.harness.state_mut().run_command(
+        crate::commands::AppCommand::Tmux(crate::ui::tmux_keys::TmuxKey::NewWindow),
+        &context,
+    );
+    window.wait_written("new-window");
+    wait_for_selection_to_clear(&mut window);
 }
 
 /// The press that moves the focus is held and dragged in the pane it moved

@@ -491,6 +491,7 @@ pub fn ask_rename(app: &mut App, target: Renamed) {
         Renamed::Session(_) => shown.map(|shown| shown.name),
     };
     if let Some(name) = name {
+        app.leave_selection();
         app.ui.tmux_rename = Some(Rename {
             target,
             was: name.clone(),

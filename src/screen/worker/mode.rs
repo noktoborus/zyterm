@@ -363,6 +363,17 @@ impl Screen {
 
     /// Applies a command of the window for the mode.
     pub(super) fn tmux_command(&mut self, command: TmuxCommand) {
+        let dismiss_selection = match &command {
+            TmuxCommand::Choose(crate::tmux::Choice::Settle) => false,
+            TmuxCommand::Press
+            | TmuxCommand::Jump
+            | TmuxCommand::Choose(_)
+            | TmuxCommand::Refresh => true,
+            _ => false,
+        };
+        if dismiss_selection {
+            self.shown_mut().selection_clear();
+        }
         match command {
             TmuxCommand::Key { name, bytes } => return self.key(&name, &bytes),
             TmuxCommand::Allowed(on) => return self.set_tmux_control(on),

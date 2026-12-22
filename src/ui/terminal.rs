@@ -65,6 +65,9 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
     }
     // History of tmux comes a screen at a time: pressed for on the row, or —
     // with `tmux.history` on — as soon as the view stands on it.
+    if output.above_top_pressed {
+        session.command(zyt_term::Command::SelectClear);
+    }
     if output.above_top_pressed || (history_by_scrolling && output.at_above_top) {
         session.tmux_load_history();
     }
