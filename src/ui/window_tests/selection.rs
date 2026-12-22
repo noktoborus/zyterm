@@ -83,6 +83,44 @@ fn the_action_panel_toggles_the_block_and_pastes_the_selection() {
 }
 
 #[test]
+fn the_action_panel_centers_the_buttons_under_a_wide_count() {
+    let mut w = window();
+    let mut terminal = w.harness.state_mut().session.test_terminal();
+    let line = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    for _ in 0..30 {
+        terminal.feed(line);
+        terminal.feed(b"\r\n");
+    }
+    terminal
+        .selection_start(SelectionKind::Paragraph, 0, 0)
+        .unwrap();
+    let paste = t!("selection.paste");
+    w.step_until(&paste, |w| w.shows(&paste));
+    w.harness.run_steps(3);
+
+    let size = w.harness.state().session.content().selection_size.unwrap();
+    let count = t!("selection.count", count = size.characters);
+    let count_rect = w
+        .harness
+        .get_by(|node| {
+            node.role() == egui::accesskit::Role::Label
+                && node.value().as_deref() == Some(count.as_ref())
+        })
+        .rect();
+    assert!(
+        count_rect.width() > 36.0,
+        "the count is wider than a button"
+    );
+    for label in [paste, t!("command.terminal.copy"), t!("selection.block")] {
+        let button = w.harness.get_by_label(&label).rect();
+        assert!(
+            (button.center().x - count_rect.center().x).abs() < 0.5,
+            "{label} is centered under the count"
+        );
+    }
+}
+
+#[test]
 fn dragging_the_end_pin_keeps_the_start_fixed() {
     let mut w = window();
     let mut terminal = w.harness.state_mut().session.test_terminal();

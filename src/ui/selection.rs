@@ -67,32 +67,37 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, area: Rect, grid: Rect, cell: Vec
                     let (columns, lines, characters) = size.map_or((0, 0, 0), |size| {
                         (size.columns, size.lines, size.characters)
                     });
-                    ui.label(t!("selection.count", count = characters)).tip(&t!(
-                        "selection.statistics",
-                        columns = columns,
-                        lines = lines,
-                        characters = characters
-                    ));
-                    let paste = ui
-                        .add_sized(
-                            [36.0, 36.0],
-                            egui::Button::new(egui::RichText::new(icons::TASKS).size(23.0)),
-                        )
-                        .tip(&t!("selection.paste"));
-                    let copy = ui
-                        .add_sized(
-                            [36.0, 36.0],
-                            egui::Button::new(egui::RichText::new(icons::COPY).size(23.0)),
-                        )
-                        .tip(&t!("command.terminal.copy"));
-                    let toggle = ui
-                        .add_sized(
-                            [36.0, 36.0],
-                            egui::Button::new(egui::RichText::new(icons::SELECTION).size(23.0))
-                                .selected(block),
-                        )
-                        .tip(&t!("selection.block"));
-                    (paste.clicked(), copy.clicked(), toggle.clicked())
+                    let count = t!("selection.count", count = characters);
+                    ui.set_width(crate::ui::widgets::label_width(ui, &[&count]).max(36.0));
+                    ui.vertical_centered(|ui| {
+                        ui.label(count).tip(&t!(
+                            "selection.statistics",
+                            columns = columns,
+                            lines = lines,
+                            characters = characters
+                        ));
+                        let paste = ui
+                            .add_sized(
+                                [36.0, 36.0],
+                                egui::Button::new(egui::RichText::new(icons::TASKS).size(23.0)),
+                            )
+                            .tip(&t!("selection.paste"));
+                        let copy = ui
+                            .add_sized(
+                                [36.0, 36.0],
+                                egui::Button::new(egui::RichText::new(icons::COPY).size(23.0)),
+                            )
+                            .tip(&t!("command.terminal.copy"));
+                        let toggle = ui
+                            .add_sized(
+                                [36.0, 36.0],
+                                egui::Button::new(egui::RichText::new(icons::SELECTION).size(23.0))
+                                    .selected(block),
+                            )
+                            .tip(&t!("selection.block"));
+                        (paste.clicked(), copy.clicked(), toggle.clicked())
+                    })
+                    .inner
                 })
                 .inner
         })
