@@ -188,7 +188,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
         app.give_keyboard(Focus::Terminal);
     }
 
-    selection::plate(app, ui, response.rect, output.grid, cell);
+    selection::plate(app, ui, &response, output.grid, cell);
     super::transfer::plate(app, ui, response.rect);
 
     if let Some(target) = &app.hovered_link {

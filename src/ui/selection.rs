@@ -12,8 +12,8 @@ const PIN_RADIUS: f32 = 7.0;
 const PIN_REACH: f32 = 25.0;
 
 /// Draws the handles and the action panel for the current selection.
-pub fn plate(app: &mut App, ui: &mut egui::Ui, area: Rect, grid: Rect, cell: Vec2) {
-    let area = area.intersect(grid);
+pub fn plate(app: &mut App, ui: &mut egui::Ui, terminal: &egui::Response, grid: Rect, cell: Vec2) {
+    let area = terminal.rect.intersect(grid);
     let page = app.session.page();
     if !page.selecting || !area.is_positive() {
         return;
@@ -66,7 +66,7 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, area: Rect, grid: Rect, cell: Vec
     } else {
         None
     };
-    let mut dragging = false;
+    let mut dragging = terminal.dragged_by(egui::PointerButton::Primary);
     for (index, point) in pins.into_iter().enumerate() {
         if point.is_some() || moving == Some(index) {
             let start = index == 0;
