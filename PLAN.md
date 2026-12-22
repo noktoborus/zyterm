@@ -13,8 +13,6 @@
 | [Child processes on window close](process-shutdown.md) | Cleanup chosen. Checks pending. |
 | [Profile settings](profiles.md) | Open |
 | [Terminal scrolling](open/scrolling.md) | Keyboard shortcuts remain open. |
-| [Selection panel position](open/selection-panel-position.md) | Open. |
-| [Selection drag scrolling](open/selection-drag-scrolling.md) | Open. |
 | [Size](size.md) | Open |
 | [Telnet: the client](telnet-client.md) | Open |
 | [Telnet: the server](telnet-server.md) | Open |
@@ -32,5 +30,7 @@
 
 ## Closed decisions and implemented work
 
+- [Selection drag scrolling](closed/selection-drag-scrolling.md)
+- [Selection panel position](closed/selection-panel-position.md)
 - [Touch scrolling](closed/touch-scrolling.md)
 - [Rust source runner](closed/plugin-runner.md)
