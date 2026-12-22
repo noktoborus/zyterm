@@ -4,13 +4,15 @@ Double-click or double-tap to select a word. On an OSC 8 hyperlink this
 selects the whole linked label. A third press selects the line. A fourth
 selects the paragraph between blank lines. Shell marks do not split paragraphs.
 
-Drag the top or bottom handle to adjust either end. The handles bend at the
+Drag the top or bottom handle to adjust either end. Hold the pointer or finger
+near the top or bottom to scroll while dragging. The handles bend at the
 screen edges. A click or tap inside keeps the selection. Press outside or
 use Escape to clear it. Hold a finger still to open the context menu.
 
 ![Selection handles and the action panel](../screenshots/selection.png)
 
-The panel appears on the side farther from the handles. It hides while
+The panel appears on the side farther from the handles. For a rectangle, it sits
+beside the edge with more room and stops at the terminal edge. It hides while
 you drag a handle. From top to bottom,
 its buttons paste the selection directly, copy it to the clipboard and
 toggle rectangular selection. Paste clears the selection. Copy keeps it.

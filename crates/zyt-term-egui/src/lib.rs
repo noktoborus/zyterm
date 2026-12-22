@@ -26,5 +26,5 @@ pub use cache::TerminalCache;
 pub use font::TerminalFont;
 pub use input_map::{map_button, map_key, map_modifiers};
 pub use theme::TerminalTheme;
-pub use view::{LinkTarget, TerminalOutput, TerminalView};
+pub use view::{LinkTarget, TerminalOutput, TerminalView, selection_scroll};
 pub use wheel::notches;

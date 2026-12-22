@@ -31,6 +31,18 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, area: Rect, grid: Rect, cell: Vec
     if pins.iter().all(Option::is_none) && !page.cells.iter().any(|cell| cell.selected) {
         return;
     }
+    let block_edges = if block && page.columns > 0 {
+        page.cells.chunks(page.columns).find_map(|row| {
+            let left = row.iter().position(|c| c.selected)?;
+            let right = row.iter().rposition(|c| c.selected)?;
+            Some((
+                grid.left() + left as f32 * cell.x,
+                grid.left() + (right + 1) as f32 * cell.x,
+            ))
+        })
+    } else {
+        None
+    };
     let mut dragging = false;
     for (index, point) in pins.into_iter().enumerate() {
         if let Some(point) = point {
@@ -47,7 +59,13 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, area: Rect, grid: Rect, cell: Vec
         [None, None] => area.center().y,
     };
     let panel_on_right = far_side(area, pins);
-    let (at, pivot) = if panel_on_right {
+    let (at, pivot) = if let Some((left, right)) = block_edges {
+        if area.right() - right >= left - area.left() {
+            (pos2(right + 6.0, y), Align2::LEFT_CENTER)
+        } else {
+            (pos2(left - 6.0, y), Align2::RIGHT_CENTER)
+        }
+    } else if panel_on_right {
         (pos2(area.right() - 6.0, y), Align2::RIGHT_CENTER)
     } else {
         (pos2(area.left() + 6.0, y), Align2::LEFT_CENTER)
@@ -185,6 +203,12 @@ fn pin(
                 .on_hover_cursor(egui::CursorIcon::Grab)
         })
         .inner;
+    let pointer = response
+        .interact_pointer_pos()
+        .filter(|_| response.dragged());
+    if let Some(scroll) = zyt_term_egui::selection_scroll(ui, &response, area, cell.y, pointer) {
+        app.session.command(scroll);
+    }
     if response.drag_started()
         && let Some(origin) = ui.input(|input| input.pointer.press_origin())
     {

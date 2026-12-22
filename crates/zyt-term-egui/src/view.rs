@@ -822,7 +822,16 @@ impl<'a> TerminalView<'a> {
             output.paste_requested = true;
         }
         self.drag_scroll(ui, response, cell, output);
-        self.selection_creep(ui, response, cell, output);
+        let pointer = response.interact_pointer_pos().filter(|_| {
+            response.dragged_by(egui::PointerButton::Primary) && self.content.selecting
+        });
+        output.commands.extend(selection_scroll(
+            ui,
+            response,
+            response.rect,
+            cell.y,
+            pointer,
+        ));
 
         let extending = extends_selection(&held, alt);
 
@@ -1080,61 +1089,6 @@ impl<'a> TerminalView<'a> {
             }
         }
         output.commands.push(Command::Scroll(lines));
-    }
-
-    /// Creeps the page while a selection is dragged against the top or the
-    /// bottom of the view.
-    ///
-    /// A selection reaches what is on the page and nothing else, so a pointer
-    /// held against an edge is somebody asking for the line beyond it. The page
-    /// comes to the pointer rather than the pointer to the line: the band is
-    /// measured in cells and the speed in rows a second, slowest where the band
-    /// begins and fastest at the edge of the view, where the pointer has left
-    /// it altogether. The far end of the selection is then put where the pointer
-    /// stands, which is the row that has just arrived — the drag of the frame
-    /// does that, and this runs before it.
-    ///
-    /// The part of a row a frame is worth is carried to the next one, the way
-    /// `drag_scroll` carries it, and a frame is asked for while the band holds
-    /// the pointer: a pointer standing still is no input and nothing else would
-    /// wake the window.
-    fn selection_creep(
-        &mut self,
-        ui: &Ui,
-        response: &egui::Response,
-        cell: Vec2,
-        output: &mut TerminalOutput,
-    ) {
-        let id = response.id.with("selection_creep");
-        let forget = || ui.data_mut(|data| data.remove_temp::<f32>(id));
-
-        let pointer = response
-            .interact_pointer_pos()
-            .filter(|_| response.dragged_by(egui::PointerButton::Primary))
-            .filter(|_| self.content.selecting);
-        let Some(pointer) = pointer else {
-            forget();
-            return;
-        };
-
-        let rate = edge_rate(pointer.y, response.rect, cell.y);
-        if rate == 0.0 {
-            forget();
-            return;
-        }
-
-        let rows = rate * ui.input(|input| input.stable_dt).min(SELECTION_EDGE_FRAME);
-        let lines = ui.data_mut(|data| {
-            let carried: &mut f32 = data.get_temp_mut_or_default(id);
-            let (lines, left) = crept_lines(*carried, rows);
-            *carried = left;
-            lines
-        });
-
-        if lines != 0 {
-            output.commands.push(Command::Scroll(lines));
-        }
-        ui.ctx().request_repaint();
     }
 
     fn paint_cached_grid(&mut self, ui: &Ui, painter: &egui::Painter, area: Rect, cell: Vec2) {
@@ -1640,6 +1594,40 @@ fn crept_lines(carried: f32, rows: f32) -> (i32, f32) {
     let lines = wanted.trunc();
 
     (lines as i32, wanted - lines)
+}
+
+/// Scroll before updating the selected cell. Pass None when the drag ends.
+pub fn selection_scroll(
+    ui: &Ui,
+    response: &egui::Response,
+    area: Rect,
+    row_height: f32,
+    pointer: Option<egui::Pos2>,
+) -> Option<Command> {
+    let id = response.id.with("selection_creep");
+    let forget = || ui.data_mut(|data| data.remove_temp::<f32>(id));
+
+    let Some(pointer) = pointer else {
+        forget();
+        return None;
+    };
+
+    let rate = edge_rate(pointer.y, area, row_height);
+    if rate == 0.0 {
+        forget();
+        return None;
+    }
+
+    let rows = rate * ui.input(|input| input.stable_dt).min(SELECTION_EDGE_FRAME);
+    let lines = ui.data_mut(|data| {
+        let carried: &mut f32 = data.get_temp_mut_or_default(id);
+        let (lines, left) = crept_lines(*carried, rows);
+        *carried = left;
+        lines
+    });
+
+    ui.ctx().request_repaint();
+    (lines != 0).then_some(Command::Scroll(lines))
 }
 
 /// Rows a second the page creeps while a selection is dragged to an edge, and
