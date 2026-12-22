@@ -14,6 +14,7 @@
 | [Profile settings](profiles.md) | Open |
 | [Terminal scrolling](open/scrolling.md) | Keyboard shortcuts remain open. |
 | [Selection panel position](open/selection-panel-position.md) | Open. |
+| [Selection drag scrolling](open/selection-drag-scrolling.md) | Open. |
 | [Size](size.md) | Open |
 | [Telnet: the client](telnet-client.md) | Open |
 | [Telnet: the server](telnet-server.md) | Open |
