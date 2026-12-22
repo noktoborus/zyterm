@@ -178,14 +178,14 @@ page.
 
 | input | what it does |
 | --- | --- |
-| drag | selects: 1 press cells, 2 words, 3 lines, decided by the press |
+| drag | selects: 1 press cells, 2 words or OSC 8 labels, 3 lines, 4 paragraphs, decided by the press |
 | drag held at the top or the bottom edge | the page creeps there, and the lines that arrive join the selection |
 | `ctrl` + press | rectangle, and on a link it opens it |
 | `ctrl+shift+alt` + press | rectangle, taken from a program reading the mouse |
 | `shift` + press | moves the nearest end of the selection |
-| held finger | selects the word under it |
+| held finger | requests the context menu |
 | finger drag | scrolls like the wheel, including while a selection stands |
-| tap while selected | moves the nearest end of the selection |
+| tap while selected | keeps the selection inside and clears it outside |
 | middle button | reports a paste request |
 | right button held | scrolls, text following the pointer |
 | right button in place | asks for a menu |

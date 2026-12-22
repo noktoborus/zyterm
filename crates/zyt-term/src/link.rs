@@ -149,6 +149,19 @@ pub(crate) fn link_around<T>(term: &Term<T>, point: Point) -> Option<(Point, Poi
         false => Some(Point::new(point.line, point.column + 1)),
     };
 
+    if let Some(link) = grid[point].hyperlink() {
+        let same = |at: &Point| grid[*at].hyperlink().as_ref() == Some(&link);
+        let mut start = point;
+        let mut end = point;
+        while let Some(previous) = before(start).filter(same) {
+            start = previous;
+        }
+        while let Some(next) = after(end).filter(same) {
+            end = next;
+        }
+        return Some((start, end));
+    }
+
     if blank(point) {
         return None;
     }

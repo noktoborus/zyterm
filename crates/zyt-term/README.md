@@ -283,6 +283,8 @@ blocks, because the first is on the screen before the second read happens.
 | `GRID_CELL_BYTES` | what one cell costs, because a row is kept whole at the full width and a caller budgeting memory counts in it rather than guessing |
 | `selection_start(kind, column, row)` | selects the character at that place and keeps it as the anchor |
 | `selection_update(column, row)` | moves the other end and leaves the anchor where it is |
+| `move_selection_end(start, column, row)` | moves the first or last boundary and keeps the opposite one fixed |
+| `toggle_selection_block()` | changes between linear and rectangular selection |
 | `selection_extend(column, row)` | what a press with `Shift` asks for, below |
 | `set_selection_anchor(column, row)` | says where a selection *would* begin without starting one; the snapshot carries it as `selection_anchor` |
 | `selected_text()` | reads the selection out |
@@ -292,6 +294,10 @@ blocks, because the first is on the screen before the second read happens.
 | `key_selecting()` | whether such a selection stands |
 | `selection_edge()` | the end that moved last, where the page shows it: the pointer of a drag, the caret of the keys, and nothing while it is off the page |
 | `selecting()` | whether a selection is being picked out at all, whichever way it was begun — what a caller reads to know the keys and the pointer are the selection's and not the device's |
+
+`SelectionKind::Paragraph` selects consecutive rows bounded by blank rows.
+Shell marks do not affect it. A snapshot carries the visible ends in
+`selection_bounds` and the shape in `selection_block`.
 
 A terminal snapshot can offer one selection expansion at a visible boundary.
 It can add a row above or below the selection, or take in the whole shell
@@ -304,7 +310,9 @@ Both ends of a selection take the whole of the character they stand on, so the
 same two places give the same text whichever way it was made, and a selection
 that moved nowhere is the one character it began on.
 
-A word started on a link is the link whole (`link.rs`). The separators of a word
+On an OSC 8 label, semantic selection follows cells with the same link ID
+and URI, including spaces and soft wraps. On plain text, `link.rs` checks
+for an address. The separators of a word
 take an address apart at its colon, so `selection_start` with `Semantic` takes
 the run with no blank in it around the press, across the rows a long line was
 wrapped onto. What stands around a link in a sentence is left out: a stop at the

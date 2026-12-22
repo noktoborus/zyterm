@@ -187,6 +187,10 @@ pub struct RenderableContent {
     /// keys — and the other end of what `selection_anchor` names. Nothing when
     /// no selection stands, or when its line has been scrolled off the page.
     pub selection_edge: Option<(usize, usize)>,
+    /// Visible start and end cells of the selected range.
+    pub selection_bounds: [Option<(usize, usize)>; 2],
+    /// Whether the current selection is a rectangle.
+    pub selection_block: bool,
     /// Every hyperlink of the snapshot, addressed by [`LinkId`].
     pub links: Vec<String>,
     /// Every picture the cells of the snapshot belong to.

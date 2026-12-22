@@ -19,9 +19,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
     // yet whether its program reads the mouse.
     let selecting = app.session.page().selecting;
     let mouse_reports = app.mouse_reports(context) && !selecting && !app.session.tmux_loading();
-    // The cursors of a selection are drawn while one is being made whatever the
-    // setting says: the end that moves is what the keys are moving.
-    let selection_ends = app.settings.show_selection_ends || selecting;
+    let selection_ends = app.settings.show_selection_ends && !selecting;
     let resize_delay = crate::config::resize_delay(app.settings.resize_delay);
     let history_by_scrolling = app.settings.tmux.history;
     let App {
@@ -110,24 +108,20 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
         app.give_keyboard(Focus::Terminal);
     }
 
-    selection::plate(app, ui, response.rect);
-    if app.settings.show_selection_buttons {
-        selection::expand(app, ui, output.grid, cell.y);
-    }
+    selection::plate(app, ui, response.rect, output.grid, cell);
     super::transfer::plate(app, ui, response.rect);
 
     if let Some(target) = &app.hovered_link {
         link_preview(ui, response.rect, &target.uri);
     }
 
-    if output.wants_mouse {
+    if output.context_requested
+        || (!output.wants_mouse && response.clicked_by(egui::PointerButton::Secondary))
+    {
+        open_menu(app, output.link_menu.clone(), output.image_menu);
+    } else if output.wants_mouse {
         app.link_menu = None;
         app.image_menu = None;
-    } else if response.clicked_by(egui::PointerButton::Secondary) {
-        // The right button and not what the toolkit calls a secondary click: a
-        // finger held on the text is one of those, and what it asks for is a
-        // selection.
-        open_menu(app, output.link_menu.clone(), output.image_menu);
     }
 }
 

@@ -604,30 +604,21 @@ search.highlight_hint:
   en: Everything found on the screen is marked, not only the match the search stands on
   ru: Помечается всё найденное на экране, а не только то, на чём стоит поиск
 
-selection.extend_up:
-  en: Add the line above
-  ru: Добавить строку сверху
-selection.extend_down:
-  en: Add the line below
-  ru: Добавить строку снизу
-selection.command:
-  en: Select the whole command
-  ru: Выделить всю команду
-selection.output:
-  en: Select all command output
-  ru: Выделить весь вывод команды
-selection.title:
-  en: Selection
-  ru: Выделение
-selection.columns:
-  en: Columns
-  ru: Столбцов
-selection.rows:
-  en: Rows
-  ru: Строк
-selection.characters:
-  en: Characters
-  ru: Символов
+selection.count:
+  en: "%{count} ch"
+  ru: "%{count} сим."
+selection.statistics:
+  en: "Columns %{columns} · Lines %{lines} · Characters %{characters}"
+  ru: "Столбцов %{columns} · Строк %{lines} · Символов %{characters}"
+selection.start:
+  en: Selection start
+  ru: Начало выделения
+selection.end:
+  en: Selection end
+  ru: Конец выделения
+selection.block:
+  en: Rectangular selection
+  ru: Прямоугольное выделение
 
 
 status.connected:
@@ -1089,11 +1080,11 @@ settings.selection_ends_hint:
   en: The corners drawn in the cells a selection begins and grows in
   ru: Уголки в клетках, где выделение начинается и куда растёт
 settings.selection_buttons:
-  en: Show selection buttons
-  ru: Показывать кнопки выделения
+  en: Selection actions
+  ru: Действия с выделением
 settings.selection_buttons_hint:
-  en: Add one row or select a whole command or its output
-  ru: Добавить строку или выделить целиком команду либо её вывод
+  en: Show the panel for paste, copy, and rectangular selection.
+  ru: Показывать панель вставки, копирования и прямоугольного выделения.
 status.selection:
   en: Selection — press to let it go
   ru: Выделение — нажмите, чтобы отпустить

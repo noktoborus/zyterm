@@ -42,6 +42,8 @@ pub enum SelectionKind {
     Semantic,
     /// Line selection.
     Lines,
+    /// Adjacent lines separated from other text by empty rows.
+    Paragraph,
     /// Rectangular selection.
     Block,
 }
@@ -1039,10 +1041,81 @@ impl Terminal {
             self.select(SelectionType::Simple, first, last);
             return Ok(());
         }
+        if kind == SelectionKind::Paragraph {
+            let grid = self.term.grid();
+            let empty = |line: Line| {
+                (0..grid.columns()).all(|column| {
+                    let cell = &grid[line][Column(column)];
+                    cell.c == ' ' && cell.zerowidth().is_none()
+                })
+            };
+            let mut first = point.line;
+            let mut last = point.line;
+            if !empty(point.line) {
+                while first > grid.topmost_line() && !empty(first - 1) {
+                    first -= 1;
+                }
+                while last < grid.bottommost_line() && !empty(last + 1) {
+                    last += 1;
+                }
+            }
+            let first = Point::new(first, Column(0));
+            let last = Point::new(last, Column(self.size.columns - 1));
+            self.set_anchor(first);
+            self.set_caret(last);
+            self.select(SelectionType::Simple, first, last);
+            return Ok(());
+        }
         self.set_anchor(point);
         self.set_caret(point);
         self.select(selection_type(kind), point, point);
         Ok(())
+    }
+
+    /// Moves an ordered selection boundary, keeping the other boundary fixed.
+    pub fn move_selection_end(&mut self, start: bool, column: usize, row: usize) -> Result<()> {
+        let point = self.viewport_point(column, row)?;
+        let Some(range) = self.selection_range() else {
+            return Ok(());
+        };
+        let fixed = if start { range.end } else { range.start };
+        let moved = if range.is_block {
+            if start {
+                Point::new(point.line.min(fixed.line), point.column.min(fixed.column))
+            } else {
+                Point::new(point.line.max(fixed.line), point.column.max(fixed.column))
+            }
+        } else if start {
+            point.min(fixed)
+        } else {
+            point.max(fixed)
+        };
+        self.set_anchor(fixed);
+        self.set_caret(moved);
+        self.by_key = false;
+        let kind = if range.is_block {
+            SelectionType::Block
+        } else {
+            SelectionType::Simple
+        };
+        self.select(kind, fixed, moved);
+        Ok(())
+    }
+
+    /// Switches between a range and a rectangle using the current boundaries.
+    pub fn toggle_selection_block(&mut self) {
+        let Some(range) = self.selection_range() else {
+            return;
+        };
+        let kind = if range.is_block {
+            SelectionType::Simple
+        } else {
+            SelectionType::Block
+        };
+        self.set_anchor(range.start);
+        self.set_caret(range.end);
+        self.by_key = false;
+        self.select(kind, range.start, range.end);
     }
 
     /// Puts the anchor of a selection at the given viewport position without
@@ -1571,6 +1644,15 @@ impl Terminal {
             .and_then(|caret| caret.on_page(self.term.grid().history_size(), display_offset))
             .filter(|point| point.line < rows && point.column.0 < columns)
             .map(|point| (point.column.0, point.line));
+        let visible = |point| {
+            point_to_viewport(display_offset, point)
+                .filter(|point| point.line < rows && point.column.0 < columns)
+                .map(|point| (point.column.0, point.line))
+        };
+        out.selection_bounds = selection.map_or([None; 2], |range| {
+            [visible(range.start), visible(range.end)]
+        });
+        out.selection_block = selection.is_some_and(|range| range.is_block);
         out.selecting = self.selecting();
         out.selection_size = self.selection_size();
         out.selection_action = self.selection_action();
@@ -1952,7 +2034,7 @@ fn check_size(columns: usize, rows: usize) -> Result<GridSize> {
 
 fn selection_type(kind: SelectionKind) -> SelectionType {
     match kind {
-        SelectionKind::Simple => SelectionType::Simple,
+        SelectionKind::Simple | SelectionKind::Paragraph => SelectionType::Simple,
         SelectionKind::Semantic => SelectionType::Semantic,
         SelectionKind::Lines => SelectionType::Lines,
         SelectionKind::Block => SelectionType::Block,

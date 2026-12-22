@@ -97,6 +97,8 @@ pub struct TerminalOutput {
     /// business, and by the time an entry of that menu is chosen the picture
     /// may have been dropped.
     pub image_menu: Option<zyt_term::ImageId>,
+    /// A long touch asked for the context menu.
+    pub context_requested: bool,
     /// True while the program reads the mouse itself.
     pub wants_mouse: bool,
     /// The middle button was clicked, which pastes in a terminal.
@@ -120,6 +122,7 @@ impl Default for TerminalOutput {
             opened_link: None,
             link_menu: None,
             image_menu: None,
+            context_requested: false,
             wants_mouse: false,
             paste_requested: false,
             at_above_top: false,
@@ -867,7 +870,12 @@ impl<'a> TerminalView<'a> {
         // moved a few points, which on a grid of this size is a cell or two away
         // from what was aimed at.
         let (press_column, press_row) = self.press_cell(ui, response, origin, cell, position);
-        let clicks = self.count_clicks(ui);
+        let pointer = ui.input(|input| {
+            (response.contains_pointer() && input.pointer.primary_pressed())
+                .then(|| input.pointer.interact_pos())
+                .flatten()
+        });
+        let clicks = count_clicks(ui, response.id.with("mouse_click_run"), pointer);
         let block = block_selection(&held, alt);
 
         let press = (press_column, press_row);
@@ -885,21 +893,26 @@ impl<'a> TerminalView<'a> {
             commands.push(to_pointer);
         } else if response.drag_stopped_by(egui::PointerButton::Primary) {
             commands.push(Command::Copy);
-        } else if response.triple_clicked_by(egui::PointerButton::Primary) {
-            commands.extend([select_start(SelectionKind::Lines, press), Command::Copy]);
-        } else if response.double_clicked_by(egui::PointerButton::Primary) {
-            commands.extend([select_start(SelectionKind::Semantic, press), Command::Copy]);
         } else if response.clicked_by(egui::PointerButton::Primary) && extending {
             commands.extend([select_extend(press), Command::Copy]);
         } else if response.clicked_by(egui::PointerButton::Primary) && output.opened_link.is_none()
         {
+            self.select_click(press, clicks, commands);
+        }
+    }
+
+    fn select_click(&self, (column, row): (usize, usize), clicks: u8, commands: &mut Vec<Command>) {
+        if clicks > 1 {
             commands.extend([
-                Command::SelectClear,
-                Command::SelectAnchor {
-                    column: press.0,
-                    row: press.1,
-                },
+                select_start(drag_kind(clicks, false), (column, row)),
+                Command::Copy,
             ]);
+        } else if !self
+            .content
+            .cell(column, row)
+            .is_some_and(|cell| cell.selected)
+        {
+            commands.extend([Command::SelectClear, Command::SelectAnchor { column, row }]);
         }
     }
 
@@ -944,13 +957,18 @@ impl<'a> TerminalView<'a> {
         use crate::touch::Action;
         let position = |pointer| grid_position(pointer, origin, cell, self.size());
         match touch {
-            Action::Hold(pointer) => output
-                .commands
-                .push(select_start(SelectionKind::Semantic, position(pointer))),
-            Action::Tap(pointer) if self.content.selecting => output
-                .commands
-                .extend([select_extend(position(pointer)), Command::Copy]),
-            Action::Tap(pointer) if self.modes().mouse_report => {
+            Action::Hold(pointer) => {
+                let (column, row) = position(pointer);
+                output.context_requested = true;
+                if self.links {
+                    output.link_menu = link_at(self.content, column, row);
+                }
+                output.image_menu = self
+                    .content
+                    .cell(column, row)
+                    .and_then(|cell| cell.image.map(|part| part.id));
+            }
+            Action::Tap(pointer) if self.modes().mouse_report && !self.content.selecting => {
                 let (column, row) = position(pointer);
                 for pressed in [true, false] {
                     if let Some(bytes) = encode_mouse(
@@ -968,7 +986,10 @@ impl<'a> TerminalView<'a> {
             Action::Tap(pointer) if pointer.y < origin.y => {
                 output.above_top_pressed = crate::above::standing(ui, id.with("above_top"));
             }
-            Action::Copy => output.commands.push(Command::Copy),
+            Action::Tap(pointer) => {
+                let clicks = count_clicks(ui, id.with("touch_click_run"), Some(pointer));
+                self.select_click(position(pointer), clicks, &mut output.commands);
+            }
             Action::Scroll(lines, pointer) if lines != 0 => {
                 if self.content.selecting {
                     self.scroll_wheel(ui, id, lines, output);
@@ -1129,60 +1150,6 @@ impl<'a> TerminalView<'a> {
             output.commands.push(Command::Scroll(lines));
         }
         ui.ctx().request_repaint();
-    }
-
-    /// How many times the primary button was pressed in a row, counted here.
-    ///
-    /// The toolkit decides a double click on the release, which is after the
-    /// drag of that same press has already started, so the count it offers
-    /// comes too late to choose what a drag selects. This counts on the press
-    /// instead, by the same delay and distance the toolkit uses, and answers
-    /// the count of the press the pointer is still holding.
-    fn count_clicks(&self, ui: &Ui) -> u8 {
-        let id = ui.scope_id().with("terminal_click_run");
-        let (delay, distance) = ui.ctx().options(|options| {
-            (
-                options.input_options.max_double_click_delay,
-                options.input_options.max_click_dist,
-            )
-        });
-        let (time, position, pressed) = ui.input(|input| {
-            (
-                input.time,
-                input.pointer.interact_pos(),
-                input.pointer.button_pressed(egui::PointerButton::Primary),
-            )
-        });
-
-        let last: Option<ClickRun> = ui.data(|data| data.get_temp(id));
-        if !pressed {
-            return last.map(|run| run.count).unwrap_or(1);
-        }
-
-        let Some(position) = position else {
-            return 1;
-        };
-        let count = match last {
-            Some(run)
-                if time - run.time < delay
-                    && run.position.distance(position) < distance
-                    && run.count < 3 =>
-            {
-                run.count + 1
-            }
-            _ => 1,
-        };
-        ui.data_mut(|data| {
-            data.insert_temp(
-                id,
-                ClickRun {
-                    time,
-                    position,
-                    count,
-                },
-            )
-        });
-        count
     }
 
     fn paint_cached_grid(&mut self, ui: &Ui, painter: &egui::Painter, area: Rect, cell: Vec2) {
@@ -1687,13 +1654,43 @@ fn link_at(content: &RenderableContent, column: usize, row: usize) -> Option<Lin
 }
 
 /// One run of presses of the primary button, kept between frames.
+fn count_clicks(ui: &Ui, id: egui::Id, position: Option<egui::Pos2>) -> u8 {
+    let last: Option<ClickRun> = ui.data(|data| data.get_temp(id));
+    let Some(position) = position else {
+        return last.map_or(1, |run| run.count);
+    };
+    let (delay, distance) = ui.ctx().options(|options| {
+        (
+            options.input_options.max_double_click_delay,
+            options.input_options.max_click_dist,
+        )
+    });
+    let time = ui.input(|input| input.time);
+    let count = last
+        .filter(|run| {
+            time - run.time < delay && run.position.distance(position) < distance && run.count < 4
+        })
+        .map_or(1, |run| run.count + 1);
+    ui.data_mut(|data| {
+        data.insert_temp(
+            id,
+            ClickRun {
+                time,
+                position,
+                count,
+            },
+        )
+    });
+    count
+}
+
 #[derive(Debug, Clone, Copy)]
 struct ClickRun {
     /// When the last press of the run arrived.
     time: f64,
     /// Where it arrived.
     position: egui::Pos2,
-    /// How many presses the run holds, one to three.
+    /// How many presses the run holds, one to four.
     count: u8,
 }
 
@@ -1837,15 +1834,14 @@ fn forced_block(held: &egui::Modifiers, alt: bool) -> bool {
 
 /// What a drag selects, by the press it started from.
 ///
-/// One press selects cell by cell, two select whole words and three whole
-/// lines, which is how a terminal keeps what a double click found while the
-/// drag grows. A rectangle is asked for by the keys held — `block_selection` —
-/// and only a single press can ask for one: a rectangle of words is not a thing
-/// to select.
+/// Repeated presses select a word, a line, then a paragraph.
+///
+/// A single press can begin a rectangular drag when the modifier is held.
 fn drag_kind(clicks: u8, block: bool) -> SelectionKind {
     match clicks {
         2 => SelectionKind::Semantic,
         3 => SelectionKind::Lines,
+        4 => SelectionKind::Paragraph,
         _ if block => SelectionKind::Block,
         _ => SelectionKind::Simple,
     }
@@ -2786,7 +2782,72 @@ mod tests {
     }
 
     #[test]
-    fn a_finger_selects_on_hold_adjusts_on_tap_and_scrolls_on_drag() {
+    fn four_presses_select_a_word_then_a_line_then_a_paragraph() {
+        for touch in [false, true] {
+            let context = egui::Context::default();
+            let mut terminal = Terminal::new(zyt_term::TerminalConfig {
+                columns: 40,
+                rows: 8,
+                ..Default::default()
+            })
+            .unwrap();
+            terminal.feed(b"alpha beta\r\nsecond\r\n\r\nthird");
+            let mut content = Snapshot::new();
+            let mut cache = crate::cache::TerminalCache::new();
+            let mut frame = |events, time| {
+                frame_at(
+                    &context,
+                    &mut terminal,
+                    &mut content,
+                    &mut cache,
+                    events,
+                    time,
+                )
+            };
+            let at = egui::pos2(16.0, 10.0);
+            frame(vec![egui::Event::PointerMoved(at)], 0.0);
+            for (index, kind) in [
+                None,
+                Some(SelectionKind::Semantic),
+                Some(SelectionKind::Lines),
+                Some(SelectionKind::Paragraph),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let mut events = Vec::new();
+                for pressed in [true, false] {
+                    if touch {
+                        let phase = if pressed {
+                            egui::TouchPhase::Start
+                        } else {
+                            egui::TouchPhase::End
+                        };
+                        events.push(finger(phase, at));
+                    }
+                    events.push(egui::Event::PointerButton {
+                        pos: at,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
+                let output = frame(events, 0.1 * (index + 1) as f64);
+                let found = output.commands.iter().find_map(|command| match command {
+                    Command::SelectStart { kind, .. } => Some(*kind),
+                    _ => None,
+                });
+                assert_eq!(found, kind, "touch = {touch}, press {}", index + 1);
+            }
+            assert_eq!(
+                terminal.selected_text().as_deref().map(str::trim_end),
+                Some("alpha beta\nsecond")
+            );
+        }
+    }
+
+    #[test]
+    fn a_finger_opens_the_menu_on_hold_and_scrolls_on_drag() {
         let context = egui::Context::default();
         let mut terminal = Terminal::new(zyt_term::TerminalConfig {
             columns: 40,
@@ -2845,31 +2906,11 @@ mod tests {
 
         frame(start(at), 0.1);
         let held = frame(vec![], 1.0);
-        assert!(held.commands.iter().any(|command| matches!(
-            command,
-            Command::SelectStart {
-                kind: SelectionKind::Semantic,
-                ..
-            }
-        )));
-        assert!(frame(end(at), 1.1).commands.contains(&Command::Copy));
-
-        let tapped = frame(start(far).into_iter().chain(end(far)).collect(), 1.2);
-        assert!(
-            tapped
-                .commands
-                .iter()
-                .any(|command| matches!(command, Command::SelectExtend { .. }))
-        );
+        assert!(held.context_requested);
+        assert!(!frame(end(at), 1.1).commands.contains(&Command::Copy));
 
         frame(start(at), 1.4);
-        let held_again = frame(vec![], 2.3);
-        assert!(
-            held_again
-                .commands
-                .iter()
-                .any(|command| matches!(command, Command::SelectStart { .. }))
-        );
+        assert!(frame(vec![], 2.3).context_requested);
         let moved = frame(
             vec![
                 finger(egui::TouchPhase::Move, down),
@@ -2920,10 +2961,7 @@ mod tests {
             ))
         );
 
-        assert!(
-            terminal.selected_text().is_some(),
-            "the selection survives the drag"
-        );
+        assert!(terminal.selected_text().is_none());
     }
 
     /// A page another reader took from the terminal in between is still the

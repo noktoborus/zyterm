@@ -32,7 +32,7 @@ pub enum Command {
     Scheme(ColorScheme),
     /// Starts a selection on a cell of the page.
     SelectStart {
-        /// What the selection takes: characters, words, lines, a block.
+        /// What the selection takes: characters, words, lines, a paragraph, or a block.
         kind: SelectionKind,
         /// Column of the cell.
         column: usize,
@@ -46,6 +46,17 @@ pub enum Command {
         /// Row of the cell.
         row: usize,
     },
+    /// Moves one ordered boundary of the selection.
+    SelectMoveEnd {
+        /// True for the start boundary, false for the end.
+        start: bool,
+        /// Column of the cell.
+        column: usize,
+        /// Row of the cell.
+        row: usize,
+    },
+    /// Switches between a range and a rectangle.
+    SelectToggleBlock,
     /// Grows the selection from its anchor to a cell of the page.
     SelectExtend {
         /// Column of the cell.
@@ -131,6 +142,10 @@ impl Terminal {
             Command::SelectUpdate { column, row } => {
                 let _ = self.selection_update(column, row);
             }
+            Command::SelectMoveEnd { start, column, row } => {
+                let _ = self.move_selection_end(start, column, row);
+            }
+            Command::SelectToggleBlock => self.toggle_selection_block(),
             Command::SelectExtend { column, row } => {
                 let _ = self.selection_extend(column, row);
             }

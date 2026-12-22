@@ -1464,11 +1464,9 @@ pub struct Settings {
     /// by default, and the places are kept whether they are drawn or not —
     /// `Shift` and a press still select from the first of them — so what the
     /// switch decides is whether there are marks in the grid beside the cursor.
-    /// While a selection is being picked out they are drawn either way, because
-    /// the end that moves is what the keys are moving.
     #[serde(default)]
     pub show_selection_ends: bool,
-    /// Show the button that extends the selection at a visible edge.
+    /// Shows the selection action panel.
     #[serde(default = "enabled")]
     pub show_selection_buttons: bool,
     /// What `Shift` with `Enter` sends.

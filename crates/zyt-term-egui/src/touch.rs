@@ -9,7 +9,6 @@ pub(crate) enum Action {
     Hold(Pos2),
     Tap(Pos2),
     Scroll(i32, Pos2),
-    Copy,
 }
 
 #[derive(Clone, Copy)]
@@ -109,7 +108,7 @@ pub(crate) fn read(
                 active.last = pos;
             } else if phase == TouchPhase::End {
                 action = Some(if active.held {
-                    Action::Copy
+                    Action::Idle
                 } else {
                     Action::Tap(pos)
                 });

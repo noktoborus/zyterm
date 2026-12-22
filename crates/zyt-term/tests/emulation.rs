@@ -2219,6 +2219,20 @@ fn a_double_press_on_a_link_takes_the_link() {
     );
 }
 
+#[test]
+fn a_double_press_selects_one_wrapped_osc8_label_including_spaces() {
+    let mut term = terminal();
+    let columns = term.size().0;
+    term.feed(&vec![b' '; columns - 5]);
+    term.feed(b"\x1b]8;id=a;https://example.org\x07read more\x1b]8;;\x07");
+    term.feed(b"\x1b]8;id=b;https://example.org\x07next\x1b]8;;\x07");
+    for (column, row) in [(columns - 1, 0), (1, 1)] {
+        term.selection_start(SelectionKind::Semantic, column, row)
+            .unwrap();
+        assert_eq!(term.selected_text().as_deref(), Some("read more"));
+    }
+}
+
 /// A link wrapped onto the next row is one link.
 #[test]
 fn a_double_press_takes_a_link_across_a_wrap() {

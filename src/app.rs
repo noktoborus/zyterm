@@ -320,13 +320,6 @@ pub struct UiState {
     /// held down until the pointer goes: pressed twice, the right button takes
     /// the plate down and keeps it down.
     pub signals_hidden: bool,
-    /// The corner of the terminal the plate of the selection stands in.
-    ///
-    /// It is decided while the selection is being made and kept once the button
-    /// is let go of: a plate that walked to another corner as the pointer moved
-    /// away would move while nothing about the selection changed. It is dropped
-    /// with the selection, so the next one picks a corner of its own.
-    pub selection_corner: Option<egui::Align2>,
     /// The plates over the terminal drawn so far in this frame, so the next
     /// one stands past them.
     pub plates: crate::ui::plates::Plates,
@@ -370,7 +363,6 @@ impl Default for UiState {
             signals_hovered: false,
             signals_pinned: None,
             signals_hidden: false,
-            selection_corner: None,
             plates: Default::default(),
             signal_samples: Vec::new(),
             editing: crate::ui::widgets::Editing::default(),
@@ -2000,7 +1992,7 @@ impl App {
     /// Sends the text of the selection as a paste, when there still is one.
     fn paste_only_selected(&mut self, text: Option<String>) {
         let Some(text) = text.filter(|text| !text.is_empty()) else {
-            log::debug!("pasting the selection: nothing is selected any more");
+            self.leave_selection();
             return;
         };
         let pasted = self.pasted(&text);
@@ -2277,11 +2269,6 @@ impl App {
     }
 
     /// Lets a selection go, whichever way it was made.
-    ///
-    /// It is the one way out of the mode, so every way in asks for this one:
-    /// `Esc`, input sent to the device, a press on the plate of the counts and
-    /// the sign in the status bar. The plate forgets its corner by itself once
-    /// the selection is gone.
     pub fn leave_selection(&mut self) {
         self.session.command(Command::SelectClear);
     }
