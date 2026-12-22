@@ -378,6 +378,14 @@ impl<'a> TerminalView<'a> {
         modes: zyt_term::TerminalModes,
         output: &mut TerminalOutput,
     ) {
+        if !ui.input(|input| {
+            input
+                .events
+                .iter()
+                .any(|event| matches!(event, egui::Event::PointerMoved(_)))
+        }) {
+            return;
+        }
         if !modes.mouse_drag && !modes.mouse_motion {
             return;
         }

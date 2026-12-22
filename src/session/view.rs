@@ -291,6 +291,28 @@ impl Session {
         self.send(ScreenCommand::Tmux(TmuxCommand::Jump));
     }
 
+    pub fn tmux_foreground(&mut self, active: bool) {
+        self.send(ScreenCommand::Tmux(TmuxCommand::Foreground(active)));
+    }
+
+    pub fn tmux_mismatch(&self) -> bool {
+        self.view
+            .said
+            .tmux
+            .report
+            .as_ref()
+            .and_then(|report| report.window_size)
+            .is_some_and(|size| size != self.area)
+    }
+
+    pub fn restore_tmux_size(&mut self) {
+        self.send(ScreenCommand::Tmux(TmuxCommand::RestoreSize));
+    }
+
+    pub fn tmux_local_focus(&mut self, window: zyt_tmux::WindowId, pane: zyt_tmux::PaneId) {
+        self.send(ScreenCommand::Tmux(TmuxCommand::LocalFocus(window, pane)));
+    }
+
     /// Does what was chosen in the menu of tmux.
     pub fn tmux_choose(&mut self, choice: crate::tmux::Choice) {
         self.send(ScreenCommand::Tmux(TmuxCommand::Choose(choice)));

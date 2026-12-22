@@ -85,6 +85,7 @@ pub struct Screen {
     plain: mode::Plain,
     /// The size of the area, as the window last asked.
     area: (usize, usize),
+    foreground: bool,
     /// How far the screen of a pane of tmux may reach past the area.
     overflow: (usize, usize),
     /// The `pause-after` asked of tmux.
@@ -132,6 +133,7 @@ impl Screen {
             tmux: None,
             plain: mode::Plain::default(),
             area: (setup.columns, setup.rows),
+            foreground: true,
             overflow: (
                 crate::config::DEFAULT_SCREEN_OVERFLOW_COLUMNS,
                 crate::config::DEFAULT_SCREEN_OVERFLOW_ROWS,
@@ -245,7 +247,10 @@ impl Screen {
                 }
             }
             ScreenCommand::Resize { columns, rows } => self.resize(columns, rows),
-            ScreenCommand::Input(bytes) => self.input(&bytes),
+            ScreenCommand::Input(bytes) => {
+                self.restore_user_size();
+                self.input(&bytes);
+            }
             #[cfg(test)]
             ScreenCommand::Print(bytes) => self.terminal.feed(&bytes),
             ScreenCommand::Echo(echo) => {

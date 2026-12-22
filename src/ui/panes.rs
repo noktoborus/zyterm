@@ -164,10 +164,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, area: egui::Rect, places: &Places)
         if (pressed || moved_over)
             && let Some(window) = places.window
         {
-            app.session.tmux_choose(Choice::Focus {
-                window,
-                pane: place.pane,
-            });
+            app.session.tmux_local_focus(window, place.pane);
         }
         app.session
             .apply_beside(place.pane, std::mem::take(&mut output.commands));

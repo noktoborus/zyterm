@@ -223,6 +223,7 @@ pub struct Ask {
 pub struct UiState {
     /// What the main area shows.
     pub view: MainView,
+    pub tmux_pointer: crate::ui::terminal::RestoreGesture,
     /// Part of the interface holding the keyboard. Written through
     /// [`App::give_keyboard`] and nowhere else.
     pub focus: Focus,
@@ -340,6 +341,7 @@ impl Default for UiState {
     fn default() -> Self {
         Self {
             view: MainView::Terminal,
+            tmux_pointer: Default::default(),
             focus: Focus::Terminal,
             form: None,
             mouse_reports: true,
@@ -4360,7 +4362,11 @@ impl eframe::App for App {
     /// its height doubles as glyphs arrive, so every step of that doubling costs
     /// the full width twice over — once here and once on the chip — and a row of
     /// sixteen thousand pixels is a row nothing asked for.
-    fn raw_input_hook(&mut self, _context: &egui::Context, raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, context: &egui::Context, raw_input: &mut egui::RawInput) {
+        let mismatch = self.ui.view == MainView::Terminal && self.session.tmux_mismatch();
+        if self.ui.tmux_pointer.consume(context, raw_input, mismatch) {
+            self.session.restore_tmux_size();
+        }
         if let Some(side) = raw_input.max_texture_side.as_mut() {
             *side = (*side).min(crate::render::ATLAS_SIDE);
         }
@@ -4368,6 +4374,11 @@ impl eframe::App for App {
 
     fn logic(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
         self.frame_started = Some(Instant::now());
+        let background = !context.input(|i| i.viewport().focused.unwrap_or(i.focused));
+        if self.ui.tmux_pointer.background != background {
+            self.ui.tmux_pointer.background = background;
+            self.session.tmux_foreground(!background);
+        }
         self.settle_theme();
         self.apply_scrollback();
         let overflow = self.settings.screen_overflow;

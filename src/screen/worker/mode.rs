@@ -289,10 +289,19 @@ impl Screen {
         self.write(data);
     }
 
+    pub(super) fn restore_user_size(&mut self) {
+        if self.foreground
+            && let Some(control) = &mut self.tmux
+        {
+            control.restore_size(self.area);
+        }
+    }
+
     /// Writes a key typed: by `name` to tmux in control mode, which encodes it
     /// for the terminal of its pane; as `bytes`, this terminal's encoding of
     /// it, everywhere else.
     fn key(&mut self, name: &str, bytes: &[u8]) {
+        self.restore_user_size();
         match &mut self.tmux {
             Some(control) if self.entering.is_none() => {
                 control.key(name, bytes);
@@ -351,8 +360,10 @@ impl Screen {
     pub(super) fn resize(&mut self, columns: usize, rows: usize) {
         self.area = (columns, rows);
         if let Some(control) = &mut self.tmux {
-            control.resize(columns, rows);
-            self.write_commands();
+            if self.foreground {
+                control.resize(columns, rows);
+                self.write_commands();
+            }
             return;
         }
         if let Err(error) = self.terminal.resize(columns, rows) {
@@ -412,12 +423,32 @@ impl Screen {
                     control.jump_to_now();
                 }
             }
+            TmuxCommand::Foreground(active) => {
+                self.foreground = active;
+                if !active && let Some(control) = &mut self.tmux {
+                    control.defer_size();
+                }
+            }
+            TmuxCommand::RestoreSize => {
+                if let Some(control) = &mut self.tmux {
+                    control.restore_size(self.area);
+                }
+            }
+            TmuxCommand::LocalFocus(window, pane) => {
+                if let Some(control) = &mut self.tmux {
+                    control.choose(crate::tmux::Choice::Focus { window, pane });
+                }
+            }
             TmuxCommand::Choose(choice) => {
                 if let Some(control) = &mut self.tmux {
+                    if self.foreground {
+                        control.prepare_choice(&choice, self.area);
+                    }
                     control.choose(choice);
                 }
             }
             TmuxCommand::InputTo(pane, bytes) => {
+                self.restore_user_size();
                 if let Some(control) = &mut self.tmux {
                     control.input_to(pane, &bytes);
                 }

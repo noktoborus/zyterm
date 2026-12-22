@@ -65,6 +65,12 @@ pub enum ScreenCommand {
 
 /// What the window asks of tmux in control mode.
 pub enum TmuxCommand {
+    /// Focus changes only gate future resize requests.
+    Foreground(bool),
+    /// A primary press or touch on a window of another size.
+    RestoreSize,
+    /// Local focus from pointer motion or a non-primary button.
+    LocalFocus(zyt_tmux::WindowId, zyt_tmux::PaneId),
     /// A key typed, by its name for tmux and its bytes for a plain terminal.
     Key {
         /// The name tmux knows the key by.

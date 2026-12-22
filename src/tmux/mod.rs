@@ -321,6 +321,48 @@ impl Control {
         self.keys.len()
     }
 
+    fn window_size(&self) -> Option<(usize, usize)> {
+        let id = self.state.model.shown_window()?;
+        let layout = self.state.model.window(id)?.layout.as_ref()?;
+        Some((layout.columns as usize, layout.rows as usize))
+    }
+
+    /// The server may have resized this window for another client.
+    pub fn restore_size(&mut self, area: (usize, usize)) {
+        if self.size != area
+            || (self.state.selects == 0 && self.window_size().is_some_and(|size| size != area))
+        {
+            self.resize(area.0, area.1);
+        }
+    }
+
+    /// A window switch already selects the destination. Announce a deferred
+    /// size before that command without selecting the old window again.
+    pub fn prepare_choice(&mut self, choice: &Choice, area: (usize, usize)) {
+        let switches = match choice {
+            Choice::Window { .. } | Choice::Session(_) | Choice::NewWindow => true,
+            Choice::Pane {
+                session, window, ..
+            } => {
+                Some(*session) != self.state.model.session
+                    || Some(*window) != self.state.model.shown_window()
+            }
+            Choice::Settle => self.state.model.aimed() != self.state.model.current_window(),
+            Choice::Focus { .. } | Choice::Zoom { .. } | Choice::Split { .. } => false,
+            _ => return,
+        };
+        if !switches {
+            self.restore_size(area);
+        } else if self.size != area {
+            self.request_size(area, false);
+        }
+    }
+
+    /// Discard any queued foreground resize when the window moves behind another.
+    pub fn defer_size(&mut self) {
+        self.size = self.size_told;
+    }
+
     /// The area changed: this client asks tmux for its size, and the sizes of
     /// the panes come back with `%layout-change`.
     ///
@@ -329,7 +371,11 @@ impl Control {
     /// (`Todo::Size`). A window resized many times a second on a slow line
     /// sends the sizes the line can carry, and the last one always.
     pub fn resize(&mut self, columns: usize, rows: usize) {
-        self.size = (columns, rows);
+        self.request_size((columns, rows), true);
+    }
+
+    fn request_size(&mut self, area: (usize, usize), reselect: bool) {
+        self.size = area;
         self.apply_limit();
         if self.state.phase != Phase::Control
             || self.line_gone
@@ -338,7 +384,7 @@ impl Control {
         {
             return;
         }
-        self.tell_size();
+        self.tell_size(reselect);
     }
 
     /// Tells tmux the size of the area.
@@ -348,14 +394,14 @@ impl Control {
     /// `select-window` does. So the window tmux has current is selected again
     /// in the same line, and the window resized here is the one that sizes
     /// it (`docs/architecture/tmux.md`, *A window of another size*).
-    fn tell_size(&mut self) {
+    fn tell_size(&mut self, reselect: bool) {
         self.state.sizing = true;
         self.size_told = self.size;
         let current = self
             .state
             .model
             .current_window()
-            .filter(|_| self.state.serves(WINDOW_SIZE_LATEST));
+            .filter(|_| reselect && self.state.serves(WINDOW_SIZE_LATEST));
         let Some(window) = current else {
             self.client.send(client_size(self.size), &mut self.out);
             return;
@@ -572,18 +618,11 @@ impl Control {
 
     /// What the debug window says of the mode.
     pub fn report(&self) -> Report {
-        let window = self
-            .state
-            .model
-            .shown_window()
-            .and_then(|window| self.state.model.window(window));
         Report {
             version: self.state.version.clone(),
             phase: self.state.phase,
             session: self.state.session_name().map(str::to_string),
-            window_size: window
-                .and_then(|window| window.layout.as_ref())
-                .map(|layout| (layout.columns as usize, layout.rows as usize)),
+            window_size: self.window_size(),
             shown: self.state.shown,
             pane_size: self.shown().map(Terminal::size),
             panes: self.state.panes.len(),
@@ -618,7 +657,7 @@ impl Control {
                     self.show();
                 }
                 Todo::Size if self.size != self.size_told && !self.line_gone => {
-                    self.tell_size();
+                    self.tell_size(self.state.selects == 0);
                 }
                 Todo::Size => {}
             }
@@ -1103,6 +1142,8 @@ impl Control {
     /// beside it goes when none are held.
     fn send_keys(&mut self) {
         if (self.keys.is_empty() && self.beside_keys.is_empty())
+            || self.state.sizing
+            || self.state.selects != 0
             || self.state.phase != Phase::Control
             || self.line_gone
             || self

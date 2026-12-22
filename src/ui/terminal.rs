@@ -5,6 +5,79 @@ use crate::ui::{menu, selection};
 use rust_i18n::t;
 use zyt_term_egui::TerminalView;
 
+/// Filter the restoring gesture before egui creates clicks, drags or long presses.
+/// A touch also emits a primary pointer press and release.
+#[derive(Default)]
+pub struct RestoreGesture {
+    area: Option<(egui::Rect, egui::LayerId)>,
+    pub background: bool,
+    primary: bool,
+    contacts: usize,
+}
+
+impl RestoreGesture {
+    pub fn consume(
+        &mut self,
+        ctx: &egui::Context,
+        input: &mut egui::RawInput,
+        mismatch: bool,
+    ) -> bool {
+        use egui::{Event, PointerButton, TouchPhase};
+        let area = self.area;
+        let starts = |pos| {
+            mismatch
+                && area.is_some_and(|(rect, layer)| {
+                    rect.contains(pos) && ctx.layer_id_at(pos) == Some(layer)
+                })
+        };
+        let mut restore = false;
+        input.events.retain(|event| {
+            let held = self.primary || self.contacts != 0;
+            match event {
+                Event::Touch {
+                    phase: TouchPhase::Start,
+                    pos,
+                    ..
+                } if held || starts(*pos) => {
+                    restore |= !held;
+                    self.contacts += 1;
+                }
+                Event::Touch { phase, .. } if self.contacts != 0 => {
+                    if matches!(phase, TouchPhase::End | TouchPhase::Cancel) {
+                        self.contacts -= 1;
+                    }
+                    if *phase == TouchPhase::Cancel {
+                        self.primary = false;
+                    }
+                }
+                Event::PointerButton {
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    pos,
+                    ..
+                } if held || starts(*pos) => {
+                    restore |= !held;
+                    self.primary = true;
+                }
+                Event::PointerButton {
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    ..
+                } if held => self.primary = false,
+                Event::PointerMoved(_) | Event::MouseMoved(_) | Event::Zoom(_) if held => {}
+                Event::WindowFocused(false) => {
+                    self.primary = false;
+                    self.contacts = 0;
+                    return true;
+                }
+                _ => return true,
+            }
+            false
+        });
+        restore
+    }
+}
+
 /// Draws the terminal, its links and its context menu.
 pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
     font_by_gesture(app, ui);
@@ -19,7 +92,12 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
     // yet whether its program reads the mouse.
     let selecting = app.session.page().selecting;
     let mouse_reports = app.mouse_reports(context) && !selecting && !app.session.tmux_loading();
-    let resize_delay = crate::config::resize_delay(app.settings.resize_delay);
+    let background = app.ui.tmux_pointer.background && app.session.tmux_takes_names();
+    let resize_delay = if background {
+        std::time::Duration::ZERO
+    } else {
+        crate::config::resize_delay(app.settings.resize_delay)
+    };
     let history_by_scrolling = app.settings.tmux.history;
     let App {
         session,
@@ -31,6 +109,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
     } = app;
     let focused = state.focus == Focus::Terminal;
     let area = ui.available_rect_before_wrap();
+    state.tmux_pointer.area = ui.is_enabled().then_some((area, ui.layer_id()));
     let cell = font.cell_size(ui.ctx());
     let places = session.tmux_places().clone();
     let pane = crate::ui::panes::shown_rect(&places, area, cell);

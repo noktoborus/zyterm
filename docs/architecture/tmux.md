@@ -508,14 +508,22 @@ smaller or larger than the area.
 
 From 3.1 `window-size` is `latest` by default: a window takes the size of the
 client tmux calls the latest. `refresh-client -C` does not make a client that,
-and keys sent by `send-keys` do not either; a `select-window` does. So when the
-area changes, the window tmux has current is selected again in the same line:
-`refresh-client -C 100x30 ; select-window -t @W`. The window resized last sizes
-the window of tmux, whichever client attached last. Nothing is sent while the
-area stands, so this side does not fight for the size. While the wheel turns,
-the window selected is the one tmux has, not the one the wheel is on. 3.0a has
-no `latest` and sizes a window by the smallest client; it is told the size
-alone.
+and keys sent by `send-keys` do not either; a `select-window` does. For a local resize or a user action on a mismatched
+window, Zyterm sends `refresh-client -C 100x30 ; select-window -t @W`.
+A window switch already selects its target, so a deferred client size can
+go before the switch without selecting the old window. Wheel previews
+stay local until the wheel settles. On 3.0a only the size is sent.
+
+The worker records the full local grid even in the background. Focus alone
+sends no size. User input checks the root layout of the shown window.
+The input queue waits for size and window selection replies. It can then
+drain even if server policy keeps a different size. Terminal replies use
+the same byte queue without starting a resize. Scripts own their own line.
+
+The raw input hook consumes a restoring primary press or touch before egui
+recognizes gestures. It tracks the release even if the layout changes
+during the gesture. Pane focus from hovering stays local. Only motion
+reported to a program counts as input.
 
 One size is asked at a time. Each one makes tmux resize the panes, and their
 programs draw their screens again, which comes back as `%output`. A window
