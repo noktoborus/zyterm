@@ -1457,15 +1457,6 @@ pub struct Settings {
     /// program. Somebody who does not want the clipboard touched switches it off.
     #[serde(default = "enabled")]
     pub copy_saved_path: bool,
-    /// The two ends of a selection are marked in the grid.
-    ///
-    /// Each is a corner laid into the cell it names, the two pointing away from
-    /// each other: where a selection began and where it is growing. It is off
-    /// by default, and the places are kept whether they are drawn or not —
-    /// `Shift` and a press still select from the first of them — so what the
-    /// switch decides is whether there are marks in the grid beside the cursor.
-    #[serde(default)]
-    pub show_selection_ends: bool,
     /// Shows the selection action panel.
     #[serde(default = "enabled")]
     pub show_selection_buttons: bool,
@@ -1587,7 +1578,6 @@ impl Default for Settings {
             file_menu: FileMenu::default(),
             directory_menu: DirectoryMenu::default(),
             copy_saved_path: enabled(),
-            show_selection_ends: false,
             show_selection_buttons: enabled(),
             shift_enter: ShiftEnterSetting::default(),
             show_status_bar: true,

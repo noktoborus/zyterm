@@ -11,7 +11,6 @@ let (response, output) = TerminalView::new(&snapshot, &mut cache, &theme, &font)
     .links(true)
     .program_colors(true)
     .mouse_reports(true)
-    .selection_ends(false)
     .show(ui);
 for command in output.commands {
     terminal.apply(command);
@@ -29,7 +28,6 @@ what the terminal answers (`take_output`).
 | `links` | whether the link under the pointer is underlined and reported |
 | `program_colors` | the theme alone, or the colours a program set over it |
 | `mouse_reports` | whether a program that asked for the mouse is answered |
-| `selection_ends` | whether the two ends of a selection are marked: a corner in the cell it began in and one in the cell it is growing into |
 | `cursor` | whether the cursor is drawn at all: a view beside the one the keys go to leaves it out |
 | `report_area` | the area whose size is reported, when the view is drawn in a part of it: views side by side sized as one |
 | `resize_delay` | how long the area stands still before the grid takes its size; until then the grid keeps its size and is drawn cut or short. The first size is taken at once; nothing is held back by default |
@@ -213,15 +211,6 @@ arrived. A frame is asked for while the band holds the pointer: a pointer
 standing still is no input, and nothing else would wake the window. In a view
 too short for two bands and a middle the band is a third of it, so a selection
 can still be dragged inside one.
-
-A press that selects nothing leaves the anchor of a selection there.
-`selection_ends(true)` draws a corner in that cell and another in the cell the
-selection is growing into. The two point away from each other, so the pair
-brackets what is taken from the outside, and which corner each takes follows the
-block rather than the order the ends were made in: a selection dragged leftwards
-or upwards is the same block as one dragged the other way, and a corner pointing
-inwards would read as another block. Either way `shift` and a press select from
-the anchor.
 
 Whether the pointer belongs to a selection or to a program that asked for the
 mouse is the caller's answer, through `mouse_reports`: `zyt-term::selecting`

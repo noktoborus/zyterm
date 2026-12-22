@@ -19,7 +19,6 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
     // yet whether its program reads the mouse.
     let selecting = app.session.page().selecting;
     let mouse_reports = app.mouse_reports(context) && !selecting && !app.session.tmux_loading();
-    let selection_ends = app.settings.show_selection_ends && !selecting;
     let resize_delay = crate::config::resize_delay(app.settings.resize_delay);
     let history_by_scrolling = app.settings.tmux.history;
     let App {
@@ -51,7 +50,6 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, context: &egui::Context) {
                     .links(links)
                     .program_colors(program_colors)
                     .mouse_reports(mouse_reports)
-                    .selection_ends(selection_ends)
                     .above_top(above_top)
                     .report_area(pane.map(|_| area.size()))
                     .show(ui)

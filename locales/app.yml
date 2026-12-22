@@ -1073,12 +1073,6 @@ settings.debug_window:
 settings.debug_window_hint:
   en: "A floating window with what the program costs while it runs: the processor, the memory, the threads, the frames, the scrollback and the fonts"
   ru: "Плавающее окно с тем, во что обходится работа программы: процессор, память, потоки, кадры, история строк и шрифты"
-settings.selection_ends:
-  en: Show the ends of a selection
-  ru: Отображать края выделения
-settings.selection_ends_hint:
-  en: The corners drawn in the cells a selection begins and grows in
-  ru: Уголки в клетках, где выделение начинается и куда растёт
 settings.selection_buttons:
   en: Selection actions
   ru: Действия с выделением
