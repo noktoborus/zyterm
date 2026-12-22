@@ -127,7 +127,6 @@ one way — `App::leave_selection` — however it was asked for:
 | --- | --- |
 | the pointer | belongs to the selection: `mouse_reports` is off whatever the program on the line asked for, because a drag reported to the program picks out nothing |
 | the keyboard | reaches the device as it always did, and what it sends lets the selection go: somebody who sends something is done looking at it |
-| the status bar | carries `icons::SELECTION` in the error colour of the theme, beside the sign of trust, and a press on it lets the selection go |
 | the panel | shows the character count and actions when enabled |
 | the two ends | show draggable handles while visible |
 | the source | is not read: `Session::holds_for_selection`, because a page that moves under a selection is the picking going wrong |
@@ -138,7 +137,7 @@ one way — `App::leave_selection` — however it was asked for:
 | `Esc` | and that press alone does not reach the device |
 | a tmux action | clears the selection before changing the view |
 | an entry of the menu of a link or of a file | what the selection was picked out for is done (`ui::menu::leave_selection`) |
-| a press on the sign in the status bar | |
+| the cancel button on the selection panel | calls `App::leave_selection` |
 | a plain click or tap outside the selection | the widget clears the selection and sets a new anchor |
 
 Copy and block mode keep the selection. Paste reads the selected text

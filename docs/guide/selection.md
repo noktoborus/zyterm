@@ -66,8 +66,9 @@ bottom to scroll. The handles bend inward at the screen edges.
 The panel appears on the side farther from the handles. For a rectangle, it sits
 beside the edge with more room and stops at the terminal edge. It hides while
 you drag a handle. From top to bottom,
-its buttons paste the selection directly, copy it to the clipboard and
-toggle rectangular selection. Paste clears the selection. Copy keeps it.
+its buttons paste the selection directly, copy it to the clipboard, toggle
+rectangular selection, and cancel the selection. Paste clears the selection.
+Copy keeps it.
 Use *Selection actions* in settings to hide the panel.
 
 Right-click or hold a finger still to open the context menu. Drag with

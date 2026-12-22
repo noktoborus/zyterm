@@ -117,7 +117,7 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, area: Rect, grid: Rect, cell: Vec
     } else {
         (pos2(area.left() + 6.0, y), Align2::LEFT_CENTER)
     };
-    let actions = egui::Area::new(ui.scope_id().with("selection_actions"))
+    let (paste, copy, toggle, cancel) = egui::Area::new(ui.scope_id().with("selection_actions"))
         .order(crate::ui::plates::ORDER)
         .movable(false)
         .constrain_to(area)
@@ -160,21 +160,35 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, area: Rect, grid: Rect, cell: Vec
                                     .selected(block),
                             )
                             .tip(&t!("selection.block"));
-                        (paste.clicked(), copy.clicked(), toggle.clicked())
+                        let cancel = ui
+                            .add_sized(
+                                [36.0, 36.0],
+                                egui::Button::new(egui::RichText::new(icons::CLOSE).size(23.0)),
+                            )
+                            .tip(&t!("selection.cancel"));
+                        (
+                            paste.clicked(),
+                            copy.clicked(),
+                            toggle.clicked(),
+                            cancel.clicked(),
+                        )
                     })
                     .inner
                 })
                 .inner
         })
         .inner;
-    if actions.0 {
+    if paste {
         app.paste_selection();
     }
-    if actions.1 {
+    if copy {
         app.run_command(AppCommand::Copy, ui.ctx());
     }
-    if actions.2 {
+    if toggle {
         app.session.command(Command::SelectToggleBlock);
+    }
+    if cancel {
+        app.leave_selection();
     }
 }
 

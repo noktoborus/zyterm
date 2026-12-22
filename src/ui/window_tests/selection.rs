@@ -111,7 +111,12 @@ fn the_action_panel_centers_the_buttons_under_a_wide_count() {
         count_rect.width() > 36.0,
         "the count is wider than a button"
     );
-    for label in [paste, t!("command.terminal.copy"), t!("selection.block")] {
+    for label in [
+        paste,
+        t!("command.terminal.copy"),
+        t!("selection.block"),
+        t!("selection.cancel"),
+    ] {
         let button = w.harness.get_by_label(&label).rect();
         assert!(
             (button.center().x - count_rect.center().x).abs() < 0.5,

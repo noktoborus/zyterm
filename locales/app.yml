@@ -619,6 +619,9 @@ selection.end:
 selection.block:
   en: Rectangular selection
   ru: Прямоугольное выделение
+selection.cancel:
+  en: Cancel selection
+  ru: Отменить выделение
 
 
 status.connected:
@@ -1077,11 +1080,8 @@ settings.selection_buttons:
   en: Selection actions
   ru: Действия с выделением
 settings.selection_buttons_hint:
-  en: Show the panel for paste, copy, and rectangular selection.
-  ru: Показывать панель вставки, копирования и прямоугольного выделения.
-status.selection:
-  en: Selection — press to let it go
-  ru: Выделение — нажмите, чтобы отпустить
+  en: Show the selection panel with buttons to paste, copy, toggle rectangular mode, and cancel.
+  ru: Показывать панель выделения с кнопками вставки, копирования, переключения прямоугольного режима и отмены.
 settings.status_bar:
   en: Show status bar
   ru: Показывать строку состояния
