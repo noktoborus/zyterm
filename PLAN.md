@@ -30,6 +30,7 @@
 
 ## Closed decisions and implemented work
 
+- [Selection gestures](closed/selection-gestures.md)
 - [Selection drag scrolling](closed/selection-drag-scrolling.md)
 - [Selection panel position](closed/selection-panel-position.md)
 - [Touch scrolling](closed/touch-scrolling.md)
