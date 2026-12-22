@@ -158,7 +158,9 @@ fn long_source_lists_group_only_when_types_differ() {
     w.harness.run_steps(3);
     assert!(w.shows("/dev/ttyACM0"));
     let app = w.harness.state_mut();
-    app.consoles.push(crate::consoles::default_console());
+    let mut console = crate::consoles::default_console();
+    console.program = "/usr/bin/sh".into();
+    app.consoles.push(console);
     app.menu.refill(crate::ui::connect::items(app)).unwrap();
     w.harness.run_steps(3);
     assert!(!w.shows("/dev/ttyACM0"));
