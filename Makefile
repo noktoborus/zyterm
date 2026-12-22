@@ -31,8 +31,13 @@ SCRIPTS = $(shell find scripts -type f \( -name '*.lua' -o -name '*.sh' -o -name
 # flags off the build scripts, so `build-pgo` lands under that triple while
 # `build` writes to target/release. The two never tread on one another.
 HOST = $(shell rustc -vV | sed -n 's/^host: //p')
-DIR = target/release
-PGODIR = target/$(HOST)/release
+BUILD_DIR ?= $(or $(CARGO_TARGET_DIR),target)
+ARTIFACT_DIR ?= dist/$(or $(TARGET),$(HOST))
+CARGO_FLAGS ?=
+RELEASE = cargo build --locked --release --target-dir "$(BUILD_DIR)" $(if $(TARGET),--target $(TARGET)) $(CARGO_FLAGS)
+DIR = $(BUILD_DIR)/$(if $(TARGET),$(TARGET)/)release
+PGODIR = $(BUILD_DIR)/$(HOST)/release
+.DEFAULT_GOAL := build
 
 .PHONY: plugins version build build-pgo install install-pgo uninstall
 
@@ -43,7 +48,8 @@ version:
 	@test -n "$(VERSION)" || { echo "say which: make version VERSION=<x.y.z>"; exit 1; }
 	tools/version.sh $(VERSION)
 
-ifeq ($(OS),Windows_NT)
+ifneq ($(or $(findstring windows,$(TARGET)),$(filter Windows_NT,$(OS))),)
+EXE = .exe
 PLUGIN_FILE = zyt_$$plugin.dll
 else
 PLUGIN_FILE = libzyt_$$plugin.so
@@ -51,20 +57,34 @@ endif
 
 define stage_plugins
 	set -e; for plugin in $(PLUGINS); do \
-		dir=$(1)/zyterm-plugins/$$plugin; mkdir -p $$dir; \
-		install -m644 plugins/$$plugin/plugin.json $$dir/plugin.json; \
-		install -m755 $(1)/examples/$(PLUGIN_FILE) $$dir/$(PLUGIN_FILE); \
+		dir="$(1)/zyterm-plugins/$$plugin"; mkdir -p "$$dir"; \
+		install -m644 plugins/$$plugin/plugin.json "$$dir/plugin.json"; \
+		install -m755 "$(1)/examples/$(PLUGIN_FILE)" "$$dir/$(PLUGIN_FILE)"; \
 	done
 endef
 
 plugins:
-	cargo build $(PLUGIN_ARGS)
-	$(call stage_plugins,target/debug)
+	cargo build --locked $(PLUGIN_ARGS)
+	$(call stage_plugins,$(or $(CARGO_TARGET_DIR),target)/debug)
 
 build:
-	cargo build --release --bins $(PLUGIN_ARGS)
-	cargo build --release -p zyt-script
+	$(RELEASE) --bins $(PLUGIN_ARGS)
+	$(RELEASE) -p zyt-script
 	$(call stage_plugins,$(DIR))
+
+check: plugins
+	cargo fmt --all --check
+	cargo clippy --locked --workspace --all-targets
+	cargo build --locked --workspace
+	cargo test --locked --workspace
+	cargo audit
+	tools/inventory.sh deps
+
+.PHONY: check export
+export: build
+	mkdir -p "$(ARTIFACT_DIR)"
+	install -m755 "$(DIR)/zyterm$(EXE)" "$(DIR)/zyt-script$(EXE)" "$(DIR)/zyt-plugin-test$(EXE)" "$(ARTIFACT_DIR)/"
+	cp -R "$(DIR)/zyterm-plugins" "$(ARTIFACT_DIR)/"
 
 build-pgo: plugins
 	cargo pgo test -- --workspace --no-fail-fast || true

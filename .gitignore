@@ -19,3 +19,4 @@ llms-full.txt
 *.new.png
 *.diff.png
 *.old.png
+/dist/

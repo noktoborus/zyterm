@@ -1,0 +1,45 @@
+services:
+  amd64:
+    build:
+      context: build-container
+      dockerfile: Containerfile.amd64
+      args:
+        RUST_TARGET: &amd64 x86_64-unknown-linux-gnu
+    working_dir: /work
+    command: make export
+    environment:
+      TARGET: *amd64
+      BUILD_DIR: /build
+      ARTIFACT_DIR: /out
+      CARGO_HOME: /cargo
+      CARGO_FLAGS: "${CARGO_FLAGS:-}"
+    volumes:
+      - .:/work:ro,z
+      - cargo:/cargo
+      - amd64-build:/build
+      - ./dist/amd64:/out:Z
+
+  arm64:
+    build:
+      context: build-container
+      dockerfile: Containerfile.arm64
+      args:
+        RUST_TARGET: &arm64 aarch64-unknown-linux-gnu
+    working_dir: /work
+    command: make export
+    environment:
+      TARGET: *arm64
+      BUILD_DIR: /build
+      ARTIFACT_DIR: /out
+      CARGO_HOME: /cargo
+      CARGO_FLAGS: "${CARGO_FLAGS:-}"
+    volumes:
+      - .:/work:ro,z
+      - cargo:/cargo
+      - arm64-build:/build
+      - ./dist/arm64:/out:Z
+
+volumes:
+  cargo:
+  amd64-build:
+  arm64-build:

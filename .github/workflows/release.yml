@@ -59,11 +59,10 @@ jobs:
         shell: bash
         env:
           RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
-          TARGET: ${{ matrix.target }}
+          EXPECTED_HOST: ${{ matrix.target }}
         run: |
-          rustc -vV | grep -Fx "host: $TARGET"
-          cargo build --release --locked --bins --example zyt_console --example zyt_containers --example zyt_serial
-          cargo build --release --locked --package zyt-script
+          rustc -vV | grep -Fx "host: $EXPECTED_HOST"
+          make build SHELL=bash
 
       # The ConPTY of Windows Terminal goes beside the executable: portable-pty
       # takes a conpty.dll found there before the one of the system, which

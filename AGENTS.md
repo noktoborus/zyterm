@@ -35,11 +35,10 @@ EX-  two source trees, one per platform
 
 ## Build environment
 
-RULE build.env : keep `flake.nix` and `flake.lock` at the root; the dev
-     shell provides the tools and system libraries for builds and checks
-THEN run the project commands with `nix develop --command` or from the
-     dev shell
-RULE build.cache : take cache settings from the caller's environment
+RULE build.env : keep compose.yaml at the root and images in build-container/
+THEN each Compose service runs `make export` from /work and writes to /out
+THEN run `make build` and `make check` with local tools
+RULE build.cache : take cache settings from the caller
 
 ## Layout
 
@@ -558,7 +557,7 @@ REF  crates/zyt-term-egui/tests/snapshots.rs
 RULE test.picture.renderer = lavapipe, the software Vulkan of mesa
 WHY  the container has no GPU, and the same renderer draws the same pixels on
      every machine that runs it
-THEN `mesa-vulkan-drivers` in `.devcontainer/Dockerfile.claude`; a machine
+THEN install `mesa-vulkan-drivers` on Debian; a machine
      without a Vulkan driver cannot run `cargo test --workspace`
 
 RULE test.picture.update : a picture changes only together with the widget,
@@ -668,9 +667,8 @@ EX+  wtype -s 300 -k Return -s 300
 EX-  wtype -k Return: wtype is gone, and its keyboard with it, before the window
      takes the key
 EX-  cage of the system packages: 0.1.4 has no virtual keyboard, so wtype types
-     nothing into it; the one on the path is 0.1.5, built in the container
+     nothing into it; use 0.1.5 or later
 EX-  pkill -f zyterm: it matches the shell that runs it
-REF  .devcontainer/Dockerfile.claude
 
 ## Exceptions
 
