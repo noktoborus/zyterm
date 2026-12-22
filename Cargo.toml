@@ -2,7 +2,7 @@
 members = ["crates/*", "plugins/*/*-driver", "experiments/*"]
 
 [workspace.package]
-version = "2.0.1"
+version = "2.0.2"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -75,16 +75,16 @@ toml = "1.1"
 
 # The menu, a project of its own (`RULE plate_menu.shared`), at one commit.
 egui-plate-menu = { git = "https://github.com/noktoborus/egui-plate-menu", rev = "41066f7b50a603b170ea8f2942d1f9c466f86707" }
-zyt-config = { path = "crates/zyt-config", version = "2.0.1" }
-zyt-files = { path = "crates/zyt-files", version = "2.0.1" }
-zyt-keymux = { path = "crates/zyt-keymux", version = "2.0.1" }
-ptry-driver = { path = "plugins/console/ptry-driver", version = "2.0.1" }
-zyt-script = { path = "crates/zyt-script", version = "2.0.1" }
-serial-driver = { path = "plugins/serial/serial-driver", version = "2.0.1" }
-zyt-bytes = { path = "crates/zyt-bytes", version = "2.0.1" }
-zyt-term = { path = "crates/zyt-term", version = "2.0.1" }
-zyt-term-egui = { path = "crates/zyt-term-egui", version = "2.0.1" }
-zyt-tmux = { path = "crates/zyt-tmux", version = "2.0.1" }
+zyt-config = { path = "crates/zyt-config", version = "2.0.2" }
+zyt-files = { path = "crates/zyt-files", version = "2.0.2" }
+zyt-keymux = { path = "crates/zyt-keymux", version = "2.0.2" }
+ptry-driver = { path = "plugins/console/ptry-driver", version = "2.0.2" }
+zyt-script = { path = "crates/zyt-script", version = "2.0.2" }
+serial-driver = { path = "plugins/serial/serial-driver", version = "2.0.2" }
+zyt-bytes = { path = "crates/zyt-bytes", version = "2.0.2" }
+zyt-term = { path = "crates/zyt-term", version = "2.0.2" }
+zyt-term-egui = { path = "crates/zyt-term-egui", version = "2.0.2" }
+zyt-tmux = { path = "crates/zyt-tmux", version = "2.0.2" }
 
 [profile.release]
 lto = "fat"
