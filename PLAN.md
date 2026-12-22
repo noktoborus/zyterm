@@ -18,7 +18,7 @@
 | [Telnet: the server](telnet-server.md) | Open |
 | [The terminal](terminal.md) | Open |
 | [Threads](threads.md) | Open |
-| [tmux control mode](tmux.md) | Open |
+| [tmux control mode](tmux.md) | Disconnect, startup and file transfers remain open. |
 | [Should PTY and serial I/O move to Tokio?](tokio-pty-serial.md) | Open |
 | [Tokio for asynchronous I/O](tokio.md) | Implemented. Low priority checks remain. |
 | [Windows console](windows-console.md) | Open |
@@ -30,6 +30,7 @@
 
 ## Closed decisions and implemented work
 
+- [tmux window size on user input](closed/tmux-window-size.md)
 - [Selection gestures](closed/selection-gestures.md)
 - [Selection drag scrolling](closed/selection-drag-scrolling.md)
 - [Selection panel position](closed/selection-panel-position.md)
