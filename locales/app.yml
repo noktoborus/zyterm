@@ -616,6 +616,15 @@ selection.start:
 selection.end:
   en: Selection end
   ru: Конец выделения
+selection.terminal:
+  en: Select the entire terminal
+  ru: Выделить весь терминал
+selection.command:
+  en: Select the entire command
+  ru: Выделить всю команду
+selection.output:
+  en: Select all command output
+  ru: Выделить весь вывод команды
 selection.block:
   en: Rectangular selection
   ru: Прямоугольное выделение

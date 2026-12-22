@@ -57,6 +57,8 @@ pub enum Command {
     },
     /// Switches between a range and a rectangle.
     SelectToggleBlock,
+    /// Select the zone containing the original press.
+    SelectZone(crate::SelectionZone),
     /// Grows the selection from its anchor to a cell of the page.
     SelectExtend {
         /// Unit to snap to.
@@ -149,6 +151,7 @@ impl Terminal {
             Command::SelectMoveEnd { start, column, row } => {
                 let _ = self.move_selection_end(start, column, row);
             }
+            Command::SelectZone(zone) => self.select_zone(zone),
             Command::SelectToggleBlock => self.toggle_selection_block(),
             Command::SelectExtend {
                 column,

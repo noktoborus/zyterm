@@ -59,9 +59,9 @@ fn a_swipe_scrolls_without_changing_the_selection() {
 fn the_action_panel_toggles_the_block_and_pastes_the_selection() {
     let mut w = window();
     let mut terminal = w.harness.state_mut().session.test_terminal();
-    terminal.feed(b"alpha beta");
+    terminal.feed(b"alpha\r\nbravo");
     terminal
-        .selection_start(SelectionKind::Semantic, 1, 0)
+        .selection_start(SelectionKind::Paragraph, 1, 0)
         .unwrap();
     let toggle = t!("selection.block");
     w.step_until(&toggle, |w| w.shows(&toggle));
@@ -76,7 +76,7 @@ fn the_action_panel_toggles_the_block_and_pastes_the_selection() {
     assert!(w.harness.state().session.content().selecting);
     let paste = t!("selection.paste");
     w.harness.get_by_label(&paste).click();
-    assert_eq!(w.wait_written("alpha"), "alpha");
+    assert_eq!(w.wait_written("bravo"), "alpha\rbravo");
     w.step_until("selection cleared", |w| {
         !w.harness.state().session.content().selecting
     });
@@ -114,6 +114,7 @@ fn the_action_panel_centers_the_buttons_under_a_wide_count() {
     for label in [
         paste,
         t!("command.terminal.copy"),
+        t!("selection.terminal"),
         t!("selection.block"),
         t!("selection.cancel"),
     ] {
@@ -145,4 +146,33 @@ fn dragging_the_end_pin_keeps_the_start_fixed() {
     w.harness.run_steps(3);
     let mut terminal = w.harness.state_mut().session.test_terminal();
     assert_eq!(terminal.selected_text().as_deref(), Some("alpha beta"));
+}
+
+#[test]
+fn one_row_offers_only_the_zone_at_the_press() {
+    let mut w = window();
+    let mut terminal = w.harness.state_mut().session.test_terminal();
+    terminal.feed(b"$ \x1b]133;B\x07echo test\r\n\x1b]133;C\x07one two\r\n\x1b]133;D\x07");
+    terminal
+        .selection_start(SelectionKind::Semantic, 3, 0)
+        .unwrap();
+    let label = t!("selection.command");
+    w.step_until(&label, |w| w.shows(&label));
+    w.harness.run_steps(3);
+    for other in [
+        t!("selection.block"),
+        t!("selection.output"),
+        t!("selection.terminal"),
+    ] {
+        assert!(!w.shows(&other));
+    }
+    w.harness.get_by_label(&label).click();
+    w.step_until("whole command", |w| {
+        w.harness
+            .state()
+            .session
+            .content()
+            .selection_size
+            .is_some_and(|s| s.characters == 9)
+    });
 }

@@ -28,7 +28,7 @@ use std::sync::Arc;
 mod selection;
 
 use selection::{CommandStart, SelectionRegion};
-pub use selection::{SelectionAction, SelectionActionKind};
+pub use selection::{SelectionAction, SelectionActionKind, SelectionZone};
 
 /// Answer to a clipboard request, kept until the caller decides.
 type ClipboardFormatter = Arc<dyn Fn(&str) -> String + Send + Sync + 'static>;
@@ -283,6 +283,7 @@ pub struct Terminal {
     search_options: SearchOptions,
     search_current: Option<Match>,
     anchor: Option<Anchor>,
+    selection_origin: Option<CommandStart>,
     /// The end of the selection that moved last.
     ///
     /// It is the caret of the keys and the end that follows the pointer while a
@@ -353,6 +354,7 @@ impl Terminal {
             search_options: SearchOptions::default(),
             search_current: None,
             anchor: None,
+            selection_origin: None,
             caret: None,
             drag: None,
             by_key: false,
@@ -1035,6 +1037,7 @@ impl Terminal {
         row: usize,
     ) -> Result<()> {
         let point = self.viewport_point(column, row)?;
+        self.remember_origin(point);
         let (first, last) = self.unit_bounds(kind, point);
         self.by_key = false;
         self.set_anchor(first);
@@ -1252,6 +1255,7 @@ impl Terminal {
                 }
             }
         } else if let Some(anchor) = self.anchor_point() {
+            self.remember_origin(anchor);
             anchor
         } else {
             return Ok(());
@@ -1308,6 +1312,9 @@ impl Terminal {
             false => self.anchor_point().unwrap_or(caret),
         };
 
+        if fresh {
+            self.remember_origin(anchor);
+        }
         let (anchor, caret) = match self.walk(caret, Some(step)) {
             walked if walked == caret => (self.walk(anchor, step.opposite()), caret),
             walked => (anchor, walked),
@@ -1443,6 +1450,7 @@ impl Terminal {
     /// where the next one would begin, which a selection that was let go of
     /// does not change.
     pub fn selection_clear(&mut self) {
+        self.selection_origin = None;
         self.by_key = false;
         if self.caret.take().is_some() {
             self.touch();
@@ -1727,9 +1735,13 @@ impl Terminal {
         out.selection_bounds = selection.map_or([None; 2], |range| {
             self.selection_handle_bounds(range).map(visible)
         });
+        out.selection_multiline = selection.is_some_and(|range| range.start.line != range.end.line);
         out.selection_block = selection.is_some_and(|range| range.is_block);
         out.selecting = self.selecting();
         out.selection_size = self.selection_size();
+        out.selection_zone = selection
+            .map(|_| self.selection_zone().0)
+            .unwrap_or_default();
         out.selection_action = self.selection_action();
         self.mark_matches(out, display_offset);
     }

@@ -32,7 +32,8 @@ pub use content::{
 };
 pub use emulator::{
     ClipboardAccess, DEFAULT_CELL, DefaultColors, GRID_CELL_BYTES, SelectionAction,
-    SelectionActionKind, SelectionKind, SelectionSize, SelectionStep, Terminal, TerminalConfig,
+    SelectionActionKind, SelectionKind, SelectionSize, SelectionStep, SelectionZone, Terminal,
+    TerminalConfig,
 };
 pub use error::{Result, TermError};
 pub use event::TerminalEvent;

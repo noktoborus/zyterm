@@ -2359,3 +2359,26 @@ fn expand_command_returns_text_only_for_a_current_action() {
     };
     assert_eq!(text, "first\nse");
 }
+
+#[test]
+fn selection_zone_follows_the_original_press_across_boundaries() {
+    use zyt_term::{Command, SelectionZone};
+    let mut term = terminal();
+    term.feed(b"$ \x1b]133;B\x07echo test\r\n\x1b]133;C\x07one\r\ntwo\r\nthree\r\n\x1b]133;D\x07");
+    term.selection_start(SelectionKind::Block, 1, 1).unwrap();
+    term.scroll_to(1);
+    term.selection_update(0, 0).unwrap();
+    assert_eq!(term.content().selection_zone, SelectionZone::Output);
+    term.apply(Command::SelectZone(SelectionZone::Output));
+    assert_eq!(term.selected_text().as_deref(), Some("one\ntwo\nthree"));
+    assert!(!term.content().selection_block);
+    term.selection_start(SelectionKind::Simple, 0, 0).unwrap();
+    assert_eq!(term.content().selection_zone, SelectionZone::Terminal);
+    term.scroll_to(0);
+    term.apply(Command::SelectZone(SelectionZone::Terminal));
+    assert!(
+        term.selected_text()
+            .unwrap()
+            .starts_with("$ echo test\none\ntwo\nthree")
+    );
+}

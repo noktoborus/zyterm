@@ -150,3 +150,40 @@ fn icons_lead_only_the_interface_families() {
         }
     });
 }
+
+/// Outward arrows around a window, command prompt or output lines.
+pub fn selection_zone(ui: &egui::Ui, response: &egui::Response, zone: zyt_term::SelectionZone) {
+    use egui::{Rect, Stroke, StrokeKind, vec2};
+    use zyt_term::SelectionZone;
+    let center = response.rect.center();
+    let painter = ui.painter();
+    let stroke = Stroke::new(1.6, ui.style().interact(response).fg_stroke.color);
+    let line = |x, y, u, v| {
+        painter.line_segment([center + vec2(x, y), center + vec2(u, v)], stroke);
+    };
+    painter.rect_stroke(
+        Rect::from_center_size(center, vec2(16., 14.)),
+        2.,
+        stroke,
+        StrokeKind::Middle,
+    );
+    for sign in [-1., 1.] {
+        line(8. * sign, 0., 14. * sign, 0.);
+        for y in [-3., 3.] {
+            line(11. * sign, y, 14. * sign, 0.);
+        }
+    }
+    match zone {
+        SelectionZone::Terminal => line(-8., -3., 8., -3.),
+        SelectionZone::Command => {
+            line(-4., -3., 0., 0.);
+            line(0., 0., -4., 3.);
+            line(1., 3., 5., 3.);
+        }
+        SelectionZone::Output => {
+            for y in [-3., 0., 3.] {
+                line(-5., y, 5., y);
+            }
+        }
+    }
+}

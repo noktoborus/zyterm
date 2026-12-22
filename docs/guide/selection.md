@@ -67,9 +67,15 @@ The panel appears on the side farther from the handles. For a rectangle, it sits
 beside the edge with more room and stops at the terminal edge. It hides while
 you drag to select text or move either handle. It returns on release if
 text is still selected. From top to bottom,
-its buttons paste the selection directly, copy it to the clipboard, toggle
-rectangular selection, and cancel the selection. Paste clears the selection.
+its buttons paste the selection directly, copy it to the clipboard, select a zone,
+toggle rectangular selection, and cancel the selection. The toggle appears
+only when the selection spans several rows. Paste clears the selection.
 Copy keeps it.
+
+The zone button uses the cell where you started the selection. With OSC 133
+shell marks, it selects the whole command (prompt arrow) or its output
+(text lines). Elsewhere it selects the whole terminal, including scrollback
+(window icon). Each action switches to linear selection.
 Use *Selection actions* in settings to hide the panel.
 
 Right-click or hold a finger still to open the context menu. Drag with

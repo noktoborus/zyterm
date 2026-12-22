@@ -48,6 +48,18 @@ pub enum SelectionActionKind {
     Output,
 }
 
+/// Text selected by the single zone button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SelectionZone {
+    /// Screen and scrollback.
+    #[default]
+    Terminal,
+    /// Input marked by the shell.
+    Command,
+    /// Output marked by the shell.
+    Output,
+}
+
 pub(super) struct SelectionRegion {
     kind: SelectionActionKind,
     start: CommandStart,
@@ -108,6 +120,7 @@ impl Terminal {
     }
 
     pub(super) fn clear_selection_regions(&mut self) {
+        self.selection_origin = None;
         self.command_start = None;
         self.output_start = None;
         self.selection_regions.clear();
@@ -269,28 +282,17 @@ impl Terminal {
         true
     }
 
-    fn selection_expansion(&self) -> Option<(SelectionAction, SelectionRange)> {
-        let mut range = self.selection_range()?;
-        let grid = self.term.grid();
-        let row = |point| {
-            let row = point_to_viewport(grid.display_offset(), point)?.line;
-            (row < self.size.rows).then_some(row)
-        };
-        let action = |row, top, kind| SelectionAction {
-            row,
-            top,
-            kind,
-            terminal: self.identity,
-            revision: self.changes,
-        };
-        let top_first = self
-            .caret_point()
-            .is_some_and(|point| point.line == range.start.line);
-        let sides = [top_first, !top_first];
-        let history = grid.history_size() as i32;
-        let start_line = self.line_base() + i64::from(range.start.line.0);
+    pub(super) fn remember_origin(&mut self, point: Point) {
+        self.selection_origin = Some(CommandStart {
+            line: self.line_base() + i64::from(point.line.0),
+            column: point.column.0,
+        });
+    }
+
+    fn shell_region(&self, point: Point) -> Option<(Point, Point, SelectionActionKind)> {
+        let start_line = self.line_base() + i64::from(point.line.0);
         let index = self.selection_regions.partition_point(|region| {
-            (region.start.line, region.start.column) <= (start_line, range.start.column.0)
+            (region.start.line, region.start.column) <= (start_line, point.column.0)
         });
         let active = self
             .output_start
@@ -317,11 +319,65 @@ impl Terminal {
                     region.kind,
                 ))
             });
+        active
+            .into_iter()
+            .chain(completed)
+            .find(|&(start, end, _)| start <= point && point <= end)
+    }
+
+    pub(super) fn selection_zone(&self) -> (SelectionZone, Point, Point) {
+        let grid = self.term.grid();
+        let region = self
+            .selection_origin
+            .as_ref()
+            .and_then(|origin| self.mark_now(origin))
+            .or_else(|| self.anchor_point())
+            .and_then(|point| self.shell_region(point));
+        match region {
+            Some((start, end, SelectionActionKind::Command)) => {
+                (SelectionZone::Command, start, end)
+            }
+            Some((start, end, SelectionActionKind::Output)) => (SelectionZone::Output, start, end),
+            _ => (
+                SelectionZone::Terminal,
+                Point::new(grid.topmost_line(), Column(0)),
+                Point::new(grid.bottommost_line(), grid.last_column()),
+            ),
+        }
+    }
+
+    pub(crate) fn select_zone(&mut self, zone: SelectionZone) {
+        let (current, start, end) = self.selection_zone();
+        if self.selecting() && current == zone {
+            self.by_key = false;
+            self.set_anchor(start);
+            self.set_caret(end);
+            self.select(SelectionType::Simple, start, end);
+        }
+    }
+
+    fn selection_expansion(&self) -> Option<(SelectionAction, SelectionRange)> {
+        let mut range = self.selection_range()?;
+        let grid = self.term.grid();
+        let row = |point| {
+            let row = point_to_viewport(grid.display_offset(), point)?.line;
+            (row < self.size.rows).then_some(row)
+        };
+        let action = |row, top, kind| SelectionAction {
+            row,
+            top,
+            kind,
+            terminal: self.identity,
+            revision: self.changes,
+        };
+        let top_first = self
+            .caret_point()
+            .is_some_and(|point| point.line == range.start.line);
+        let sides = [top_first, !top_first];
+        let history = grid.history_size() as i32;
         if !range.is_block
-            && let Some((start, end, kind)) = active
-                .into_iter()
-                .chain(completed)
-                .find(|&(start, end, _)| range.start >= start && range.end <= end)
+            && let Some((start, end, kind)) = self.shell_region(range.start)
+            && range.end <= end
         {
             for top in sides {
                 let (boundary, expands) = if top {

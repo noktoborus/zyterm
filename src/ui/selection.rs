@@ -6,7 +6,7 @@ use crate::ui::access::Named;
 use crate::ui::icons;
 use egui::{Align2, Pos2, Rect, Ui, Vec2, pos2, vec2};
 use rust_i18n::t;
-use zyt_term::Command;
+use zyt_term::{Command, SelectionZone};
 
 const PIN_RADIUS: f32 = 7.0;
 const PIN_REACH: f32 = 25.0;
@@ -19,6 +19,8 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, terminal: &egui::Response, grid: 
         return;
     }
     let block = page.selection_block;
+    let multiline = page.selection_multiline;
+    let zone = page.selection_zone;
     let size = page.selection_size;
     let bounds = page.selection_bounds;
     let pin_ids = [true, false].map(|start| ui.scope_id().with(("selection_pin", start)));
@@ -117,7 +119,8 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, terminal: &egui::Response, grid: 
     } else {
         (pos2(area.left() + 6.0, y), Align2::LEFT_CENTER)
     };
-    let (paste, copy, toggle, cancel) = egui::Area::new(ui.scope_id().with("selection_actions"))
+    let id = ui.scope_id().with("selection_actions");
+    let (paste, copy, expand, toggle, cancel) = egui::Area::new(id)
         .order(crate::ui::plates::ORDER)
         .movable(false)
         .constrain_to(area)
@@ -153,13 +156,26 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, terminal: &egui::Response, grid: 
                                 egui::Button::new(egui::RichText::new(icons::COPY).size(23.0)),
                             )
                             .tip(&t!("command.terminal.copy"));
-                        let toggle = ui
-                            .add_sized(
-                                [36.0, 36.0],
-                                egui::Button::new(egui::RichText::new(icons::SELECTION).size(23.0))
+                        let label = match zone {
+                            SelectionZone::Terminal => t!("selection.terminal"),
+                            SelectionZone::Command => t!("selection.command"),
+                            SelectionZone::Output => t!("selection.output"),
+                        };
+                        let expand = ui
+                            .add_sized([36.0, 36.0], egui::Button::new(""))
+                            .tip(&label);
+                        icons::selection_zone(ui, &expand, zone);
+                        let toggle = multiline
+                            && ui
+                                .add_sized(
+                                    [36.0, 36.0],
+                                    egui::Button::new(
+                                        egui::RichText::new(icons::SELECTION).size(23.0),
+                                    )
                                     .selected(block),
-                            )
-                            .tip(&t!("selection.block"));
+                                )
+                                .tip(&t!("selection.block"))
+                                .clicked();
                         let cancel = ui
                             .add_sized(
                                 [36.0, 36.0],
@@ -169,7 +185,8 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, terminal: &egui::Response, grid: 
                         (
                             paste.clicked(),
                             copy.clicked(),
-                            toggle.clicked(),
+                            expand.clicked(),
+                            toggle,
                             cancel.clicked(),
                         )
                     })
@@ -183,6 +200,9 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, terminal: &egui::Response, grid: 
     }
     if copy {
         app.run_command(AppCommand::Copy, ui.ctx());
+    }
+    if expand {
+        app.session.command(Command::SelectZone(zone));
     }
     if toggle {
         app.session.command(Command::SelectToggleBlock);

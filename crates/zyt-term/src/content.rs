@@ -191,6 +191,8 @@ pub struct RenderableContent {
     pub selection_bounds: [Option<(usize, usize)>; 2],
     /// Whether the current selection is a rectangle.
     pub selection_block: bool,
+    /// Whether the selection crosses a grid row boundary.
+    pub selection_multiline: bool,
     /// Every hyperlink of the snapshot, addressed by [`LinkId`].
     pub links: Vec<String>,
     /// Every picture the cells of the snapshot belong to.
@@ -219,6 +221,8 @@ pub struct RenderableContent {
     pub selection_size: Option<crate::emulator::SelectionSize>,
     /// Expansion available for the selection.
     pub selection_action: Option<crate::emulator::SelectionAction>,
+    /// Zone containing the cell where selection began.
+    pub selection_zone: crate::SelectionZone,
 }
 
 /// One picture of a snapshot.
