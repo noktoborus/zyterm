@@ -176,11 +176,11 @@ page.
 
 | input | what it does |
 | --- | --- |
-| drag | selects: 1 press cells, 2 words or OSC 8 labels, 3 lines, 4 paragraphs, decided by the press |
+| drag | selects: 1 press cells, 2 words or OSC 8 labels, 3 logical lines, 4 paragraphs. The last two always select a linear range |
 | drag held at the top or the bottom edge | the page creeps there, and the lines that arrive join the selection |
 | `ctrl` + press | rectangle, and on a link it opens it |
 | `ctrl+shift` + press | bypass capture and start a rectangle or switch shape and extend |
-| `shift` + press | moves the nearest end of the selection |
+| `shift` + press | moves the nearest end by the unit chosen by the press count |
 | held finger | requests the context menu |
 | finger drag | scrolls like the wheel, including while a selection stands |
 | tap while selected | keeps the selection inside and clears it outside |

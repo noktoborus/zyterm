@@ -281,11 +281,11 @@ blocks, because the first is on the screen before the second read happens.
 | `set_scrollback(lines)` | the cap, while the terminal runs; what is above it is dropped at once |
 | `forget_scrollback()` | drops the lines above the screen and keeps the cap |
 | `GRID_CELL_BYTES` | what one cell costs, because a row is kept whole at the full width and a caller budgeting memory counts in it rather than guessing |
-| `selection_start(kind, column, row)` | selects the character at that place and keeps it as the anchor |
-| `selection_update(column, row)` | moves the other end and leaves the anchor where it is |
+| `selection_start(kind, column, row)` | selects the initial unit and keeps its bounds for dragging |
+| `selection_update(column, row)` | extends by the starting unit or moves a handle by cells |
 | `move_selection_end(start, column, row)` | moves the first or last boundary and keeps the opposite one fixed |
 | `toggle_selection_block()` | changes between linear and rectangular selection |
-| `selection_extend(column, row)` | what a press with `Shift` asks for, below |
+| `selection_extend(column, row)` | moves the nearest end by cells |
 | `set_selection_anchor(column, row)` | says where a selection *would* begin without starting one; the snapshot carries it as `selection_anchor` |
 | `selected_text()` | reads the selection out |
 | `selection_size()` | a `SelectionSize`: the characters of the longest line, the lines, and the characters with the line breaks left out |
@@ -295,6 +295,8 @@ blocks, because the first is on the screen before the second read happens.
 | `selection_edge()` | the end that moved last, where the page shows it: the pointer of a drag, the caret of the keys, and nothing while it is off the page |
 | `selecting()` | whether a selection is being picked out at all, whichever way it was begun — what a caller reads to know the keys and the pointer are the selection's and not the device's |
 
+`SelectionKind::BlockWord` grows a rectangle by words or OSC 8 labels.
+`SelectionKind::Lines` follows soft wraps.
 `SelectionKind::Paragraph` selects consecutive rows bounded by blank rows.
 Shell marks do not affect it. A snapshot carries the visible ends in
 `selection_bounds` and the shape in `selection_block`.

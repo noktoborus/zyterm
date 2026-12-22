@@ -1,14 +1,65 @@
 # Selecting text
 
-A single click sets the anchor for a drag. Double-click or double-tap to select
-a word or OSC 8 link. Three presses select the
-wrapped logical line, and four select the paragraph between blank lines. Shell
-marks do not split paragraphs. Line and paragraph selection are always linear.
+## Start a selection
 
-Drag the top or bottom handle to adjust either end. Hold the pointer or finger
-near the top or bottom to scroll while dragging. The handles bend at the
-screen edges. A click or tap inside keeps the selection. Press outside or
-use Escape to clear it. Hold a finger still to open the context menu.
+Drag with the left mouse button to select text. A single click without a
+drag sets an anchor for a later Shift-click. On a touch screen, start with
+a double-tap. Swipe with one finger to scroll.
+
+| Clicks or taps | What is selected | Shape |
+| --- | --- | --- |
+| One mouse drag | Cells, including both ends | Linear or rectangular |
+| Two | A word or the whole label of an OSC 8 link | Linear or rectangular |
+| Three | A logical line, including all its soft wraps | Linear |
+| Four | A paragraph between blank lines | Linear |
+
+Shell marks do not split paragraphs. Drag after a mouse press to keep
+selecting by the same unit. For example, double-click and drag to select
+whole words. Drag a handle for finer control.
+
+## Mouse modifiers
+
+| Left button | With no selection | With a selection |
+| --- | --- | --- |
+| Drag | Start a linear selection | Start a new linear selection |
+| Ctrl + drag | Start a rectangle | Start a new rectangle |
+| Shift + click or drag | Select from the last anchor, if any | Move the nearest end and keep the shape |
+| Ctrl + Shift + click or drag | Start a rectangle | Switch shape once and move the nearest end |
+
+A single Ctrl-click on a link opens it. With Shift held, the click count
+chooses the same units as above. Three or four clicks always give a linear
+selection, even when extending a rectangle.
+
+If a program captures the mouse, it also receives touch as pointer input.
+Shift alone leaves capture in place. Hold Ctrl+Shift to start a selection.
+Once it appears, release the keys. Capture stays suspended until you clear
+the selection.
+
+## Choose a boundary
+
+Shift-click before or after a linear selection to extend it. Click inside
+with Shift to shorten it. Distance follows the text across rows. On a tie,
+the end you moved last moves again.
+
+For example, start each time with `12[345678]90`. Brackets mark the selection.
+
+| Shift-click | Result |
+| --- | --- |
+| `1` | `[12345678]90` |
+| `5` | `1234[5678]90` |
+| `7` | `12[34567]890` |
+| `0` | `12[34567890]` |
+
+For a rectangle, Shift-click directly to the left or right to change only
+the width. Click directly above or below with Shift to change only the
+height. Inside the rectangle or diagonally outside it, each axis chooses
+the nearest edge. The opposite corner stays fixed throughout the drag.
+
+## Handles and actions
+
+Drag either handle with a finger or mouse to move by cells. Handles can
+cross, including on just one axis of a rectangle. Hold near the top or
+bottom to scroll. The handles bend inward at the screen edges.
 
 ![Selection handles and the action panel](../screenshots/selection.png)
 
@@ -19,39 +70,10 @@ its buttons paste the selection directly, copy it to the clipboard and
 toggle rectangular selection. Paste clears the selection. Copy keeps it.
 Use *Selection actions* in settings to hide the panel.
 
-A selection pauses reading from the source and suspends mouse capture. Sending
-input or using a tmux control clears it. Scroll with the wheel or swipe to
-review other rows. While capture is active, touch acts as pointer input.
+Right-click or hold a finger still to open the context menu. Drag with
+the right button to scroll. Middle-click to paste the primary selection.
 
-### The pointer
-
-Hold `Ctrl+Shift` to start selecting while a program captures the mouse.
-Once the selection appears you can release the keys.
-
-| the left button, with | what a press does |
-| --- | --- |
-| nothing held | Begins a selection on the character the button went down on and grows it while the button is down. |
-| `shift` | Extends the nearest end of the selection. If both ends are equally near, extends the last active end. |
-| `ctrl` | Starts a new rectangle. A single click on a link opens it. |
-| `ctrl+shift` | Bypasses mouse capture for the gesture. Starts a block, or toggles an existing shape and extends it once. |
-
-| | what it does |
-| --- | --- |
-| the right button, held and moved | scrolls the page |
-| the right button, released in place | opens the menu |
-| the middle button | pastes the platform selection |
-| swipe with one finger | scrolls like the mouse wheel, including while text is selected |
-
-A selection takes the whole of the character at each end: the one the button
-went down on and the one the pointer stands on. It begins where the button went
-down and not where the drag was noticed a few points later, and it keeps the
-first character whichever way it is dragged — the same two cells give the same
-text left to right and right to left.
-
-Hold `Shift` and click once to move the nearest end to a cell. Click twice
-for a word or link, three times for a logical line, or four for a paragraph.
-Dragging keeps that unit. On a tie, the last active end moves.
-
-In a rectangle, click beside a side to move only that side. A click inside
-or diagonally outside moves the nearest corner. Each axis is independent.
-Handles can cross and always move by cells.
+A selection pauses reading from the source. Scroll with the wheel or swipe
+to review other rows. A plain click or tap inside keeps the selection.
+Click or tap outside, press Escape, send input or use a tmux control to
+clear it and resume reading.

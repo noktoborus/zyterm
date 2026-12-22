@@ -100,7 +100,16 @@ run is not drawn meanwhile, as it is not while a form stands.
 ## Selection
 
 The widget counts nearby presses using the toolkit's time and distance
-limits. The emulator finds word, OSC 8, line and paragraph boundaries.
+limits. The emulator finds word, OSC 8, logical line and paragraph boundaries.
+`SelectStart` records the initial unit. `SelectExtend` chooses the fixed
+end before snapping the moving end to the requested unit. A shape toggle
+applies once at the start. Lines and paragraphs force a linear range.
+
+Linear distance counts cells in text order. A rectangle compares each
+axis separately. A press outside only one axis locks the other axis for
+the drag. On a tie the caret identifies the last active end. `SelectUpdate`
+uses the same fixed end and unit until the next gesture.
+
 The window draws handles at the visible ends of the range. It sends
 `SelectMoveEnd` once to fix the opposite corner, then `SelectUpdate` until
 release. Each axis can cross independently. Release publishes the selection.
@@ -130,7 +139,7 @@ one way — `App::leave_selection` — however it was asked for:
 | a tmux action | clears the selection before changing the view |
 | an entry of the menu of a link or of a file | what the selection was picked out for is done (`ui::menu::leave_selection`) |
 | a press on the sign in the status bar | |
-| a press in the terminal that selects nothing | the widget puts the selection away; `Shift` and a press grow it instead |
+| a plain click or tap outside the selection | the widget clears the selection and sets a new anchor |
 
 Copy and block mode keep the selection. Paste reads the selected text
 before sending it. A click inside the selected text keeps it selected.
