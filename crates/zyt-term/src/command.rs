@@ -59,6 +59,10 @@ pub enum Command {
     SelectToggleBlock,
     /// Grows the selection from its anchor to a cell of the page.
     SelectExtend {
+        /// Unit to snap to.
+        unit: SelectionKind,
+        /// Switch shape once before extending.
+        toggle: bool,
         /// Column of the cell.
         column: usize,
         /// Row of the cell.
@@ -146,8 +150,13 @@ impl Terminal {
                 let _ = self.move_selection_end(start, column, row);
             }
             Command::SelectToggleBlock => self.toggle_selection_block(),
-            Command::SelectExtend { column, row } => {
-                let _ = self.selection_extend(column, row);
+            Command::SelectExtend {
+                column,
+                row,
+                unit,
+                toggle,
+            } => {
+                let _ = self.extend_by(column, row, unit, toggle);
             }
             Command::SelectAnchor { column, row } => {
                 let _ = self.set_selection_anchor(column, row);

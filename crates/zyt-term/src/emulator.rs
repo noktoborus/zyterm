@@ -46,6 +46,8 @@ pub enum SelectionKind {
     Paragraph,
     /// Rectangular selection.
     Block,
+    /// A rectangle that grows by words or links.
+    BlockWord,
 }
 
 /// One step of a selection made with the keyboard.
@@ -289,6 +291,7 @@ pub struct Terminal {
     /// carries it with the line it stands on. A caller draws its plate away
     /// from it, and the keys walk from it.
     caret: Option<Anchor>,
+    drag: Option<SelectionDrag>,
     /// Whether the keys are what put the caret where it is.
     ///
     /// A selection dragged with the pointer is not a gesture of the keyboard,
@@ -351,6 +354,7 @@ impl Terminal {
             search_current: None,
             anchor: None,
             caret: None,
+            drag: None,
             by_key: false,
             marked: Vec::new(),
             selection_size: None,
@@ -1023,8 +1027,7 @@ impl Terminal {
     ///
     /// A word started on a link is the link whole, from its first character to
     /// its last: the separators of a word take an address apart at its colon
-    /// (`crate::link`). It is a run of characters from there on, anchored at the
-    /// head of the link.
+    /// (`crate::link`). Dragging keeps the original word or link selected.
     pub fn selection_start(
         &mut self,
         kind: SelectionKind,
@@ -1032,44 +1035,67 @@ impl Terminal {
         row: usize,
     ) -> Result<()> {
         let point = self.viewport_point(column, row)?;
+        let (first, last) = self.unit_bounds(kind, point);
         self.by_key = false;
-        if kind == SelectionKind::Semantic
-            && let Some((first, last)) = crate::link::link_around(&self.term, point)
-        {
-            self.set_anchor(first);
-            self.set_caret(last);
-            self.select(SelectionType::Simple, first, last);
-            return Ok(());
-        }
-        if kind == SelectionKind::Paragraph {
-            let grid = self.term.grid();
-            let empty = |line: Line| {
-                (0..grid.columns()).all(|column| {
-                    let cell = &grid[line][Column(column)];
-                    cell.c == ' ' && cell.zerowidth().is_none()
-                })
-            };
-            let mut first = point.line;
-            let mut last = point.line;
-            if !empty(point.line) {
-                while first > grid.topmost_line() && !empty(first - 1) {
-                    first -= 1;
-                }
-                while last < grid.bottommost_line() && !empty(last + 1) {
-                    last += 1;
-                }
-            }
-            let first = Point::new(first, Column(0));
-            let last = Point::new(last, Column(self.size.columns - 1));
-            self.set_anchor(first);
-            self.set_caret(last);
-            self.select(SelectionType::Simple, first, last);
-            return Ok(());
-        }
-        self.set_anchor(point);
-        self.set_caret(point);
-        self.select(selection_type(kind), point, point);
+        self.set_anchor(first);
+        self.set_caret(last);
+        self.drag = Some(SelectionDrag {
+            kind,
+            initial: Some((point, first, last)),
+            axis: Axis::Both,
+        });
+        self.select(selection_type(kind), first, last);
         Ok(())
+    }
+
+    fn unit_bounds(&self, kind: SelectionKind, point: Point) -> (Point, Point) {
+        let ty = match kind {
+            SelectionKind::Semantic | SelectionKind::BlockWord => {
+                if let Some(bounds) = crate::link::link_around(&self.term, point) {
+                    return bounds;
+                }
+                SelectionType::Semantic
+            }
+            SelectionKind::Lines => SelectionType::Lines,
+            SelectionKind::Simple | SelectionKind::Block => return (point, point),
+            SelectionKind::Paragraph => {
+                let grid = self.term.grid();
+                let empty = |line: Line| {
+                    (0..grid.columns()).all(|column| {
+                        let cell = &grid[line][Column(column)];
+                        cell.c == ' ' && cell.zerowidth().is_none()
+                    })
+                };
+                let mut first = point.line;
+                let mut last = point.line;
+                if !empty(point.line) {
+                    while first > grid.topmost_line() && !empty(first - 1) {
+                        first -= 1;
+                    }
+                    while last < grid.bottommost_line() && !empty(last + 1) {
+                        last += 1;
+                    }
+                }
+                let first = Point::new(first, Column(0));
+                let last = Point::new(last, Column(self.size.columns - 1));
+                return (first, last);
+            }
+        };
+        Selection::new(ty, point, Side::Left)
+            .to_range(&self.term)
+            .map_or((point, point), |r| (r.start, r.end))
+    }
+
+    fn selection_handle_bounds(&self, range: SelectionRange) -> [Point; 2] {
+        let [mut start, mut end] = [range.start, range.end];
+        if range.is_block
+            && let (Some(a), Some(b)) = (self.anchor_point(), self.caret_point())
+            && a.line != b.line
+            && (a.line < b.line) != (a.column < b.column)
+        {
+            std::mem::swap(&mut start.column, &mut end.column);
+        }
+        [start, end]
     }
 
     /// Moves an ordered selection boundary, keeping the other boundary fixed.
@@ -1078,27 +1104,17 @@ impl Terminal {
         let Some(range) = self.selection_range() else {
             return Ok(());
         };
-        let fixed = if start { range.end } else { range.start };
-        let moved = if range.is_block {
-            if start {
-                Point::new(point.line.min(fixed.line), point.column.min(fixed.column))
-            } else {
-                Point::new(point.line.max(fixed.line), point.column.max(fixed.column))
-            }
-        } else if start {
-            point.min(fixed)
-        } else {
-            point.max(fixed)
-        };
+        let [first, last] = self.selection_handle_bounds(range);
+        let fixed = if start { last } else { first };
         self.set_anchor(fixed);
-        self.set_caret(moved);
+        self.set_caret(point);
         self.by_key = false;
         let kind = if range.is_block {
             SelectionType::Block
         } else {
             SelectionType::Simple
         };
-        self.select(kind, fixed, moved);
+        self.select(kind, fixed, point);
         Ok(())
     }
 
@@ -1155,49 +1171,107 @@ impl Terminal {
         let Some(anchor) = self.anchor_point() else {
             return Ok(());
         };
-        self.set_caret(point);
-        self.by_key = false;
-        self.select(kind, anchor, point);
+        self.drag_to(kind, anchor, point);
         Ok(())
     }
 
-    /// Grows the selection to take in the character at the given viewport
-    /// position, which is what a press with `Shift` held asks for.
-    ///
-    /// The anchor jumps to the end of the selection further from the press, and
-    /// what follows is what follows any anchor: the selection runs from it to the
-    /// press, and a drag begun with `Shift` held goes on growing from it.
-    ///
-    /// Which end is further is asked of the two ends and not of a point between
-    /// them, and it is asked again on every press, so a press that moved one end
-    /// moved what the next press is measured against. A press outside the
-    /// selection adds what lies between and one inside cuts back to it: either
-    /// way the far end stays, so the selection never turns over.
-    ///
-    /// It grows character by character whatever the selection was made by. A word
-    /// or a line is what a press picked out; a press that adds to it is aimed at
-    /// a character, and a selection that went on walking by words would take in
-    /// what nobody pointed at.
-    ///
-    /// With no selection the anchor is the end that stays, which is where the
-    /// last press landed. With neither there is nothing to grow, and nothing is
-    /// what happens: a press that would select the whole page up to itself is a
-    /// press that selects what nobody asked for.
-    pub fn selection_extend(&mut self, column: usize, row: usize) -> Result<()> {
-        let point = self.viewport_point(column, row)?;
-        let Some(range) = self.selection_range() else {
-            let Some(anchor) = self.anchor_point() else {
-                return Ok(());
+    fn drag_to(&mut self, kind: SelectionType, anchor: Point, point: Point) {
+        let mut target = point;
+        let mut fixed = anchor;
+        if let Some(drag) = self.drag {
+            let (left, right) = self.unit_bounds(drag.kind, point);
+            let origin = drag.initial.map_or(anchor, |(origin, _, _)| origin);
+            let backwards = if kind == SelectionType::Block {
+                point.column < origin.column
+            } else {
+                point < origin
             };
-            self.select(SelectionType::Simple, anchor, point);
+            target = if backwards { left } else { right };
+            if let Some((_, first, last)) = drag.initial {
+                fixed = if backwards { last } else { first };
+            }
+            if let Some(previous) = self.caret_point() {
+                match drag.axis {
+                    Axis::Horizontal => target.line = previous.line,
+                    Axis::Vertical => target.column = previous.column,
+                    Axis::Both => {}
+                }
+            }
+        }
+        self.set_caret(target);
+        self.by_key = false;
+        self.select(kind, fixed, target);
+    }
+
+    /// Extend by one cell from the farther end.
+    pub fn selection_extend(&mut self, column: usize, row: usize) -> Result<()> {
+        self.extend_by(column, row, SelectionKind::Simple, false)
+    }
+
+    pub(crate) fn extend_by(
+        &mut self,
+        column: usize,
+        row: usize,
+        unit: SelectionKind,
+        toggle: bool,
+    ) -> Result<()> {
+        let point = self.viewport_point(column, row)?;
+        let range = self.selection_range();
+        let block = !matches!(unit, SelectionKind::Lines | SelectionKind::Paragraph)
+            && (range.is_some_and(|r| r.is_block) ^ toggle);
+        let mut axis = Axis::Both;
+        let mut moving = point;
+        let fixed = if let Some(range) = range {
+            let active = self.caret_point().unwrap_or(range.end);
+            if block {
+                let x = |p: Point| p.column.0 as i64;
+                let y = |p: Point| p.line.0 as i64;
+                let (fx, mx) = ends(x(range.start), x(range.end), x(point), x(active));
+                let (fy, my) = ends(y(range.start), y(range.end), y(point), y(active));
+                let outside = |v: i64, a: i64, b: i64| v < a.min(b) || v > a.max(b);
+                axis = match (outside(x(point), fx, mx), outside(y(point), fy, my)) {
+                    (true, false) => Axis::Horizontal,
+                    (false, true) => Axis::Vertical,
+                    _ => Axis::Both,
+                };
+                moving = Point::new(Line(my as i32), Column(mx as usize));
+                Point::new(Line(fy as i32), Column(fx as usize))
+            } else {
+                let index =
+                    |p: Point| p.line.0 as i64 * self.size.columns as i64 + p.column.0 as i64;
+                let (fixed, _) = ends(
+                    index(range.start),
+                    index(range.end),
+                    index(point),
+                    index(active),
+                );
+                if fixed == index(range.start) {
+                    range.start
+                } else {
+                    range.end
+                }
+            }
+        } else if let Some(anchor) = self.anchor_point() {
+            anchor
+        } else {
             return Ok(());
         };
-
-        let kept = farther_end(range, point, self.size.columns);
-        self.set_anchor(kept);
-        self.set_caret(point);
-        self.by_key = false;
-        self.select(SelectionType::Simple, kept, point);
+        self.set_anchor(fixed);
+        self.set_caret(moving);
+        self.drag = Some(SelectionDrag {
+            kind: unit,
+            initial: None,
+            axis,
+        });
+        self.drag_to(
+            if block {
+                SelectionType::Block
+            } else {
+                SelectionType::Simple
+            },
+            fixed,
+            point,
+        );
         Ok(())
     }
 
@@ -1348,6 +1422,7 @@ impl Terminal {
     /// Puts the anchor at a place in the text, against the history of this
     /// moment.
     fn set_anchor(&mut self, point: Point) {
+        self.drag = None;
         self.anchor = Some(Anchor {
             point,
             history: self.term.grid().history_size(),
@@ -1650,7 +1725,7 @@ impl Terminal {
                 .map(|point| (point.column.0, point.line))
         };
         out.selection_bounds = selection.map_or([None; 2], |range| {
-            [visible(range.start), visible(range.end)]
+            self.selection_handle_bounds(range).map(visible)
         });
         out.selection_block = selection.is_some_and(|range| range.is_block);
         out.selecting = self.selecting();
@@ -1920,29 +1995,27 @@ impl Terminal {
     }
 }
 
-/// The end of a range further from a place in the text.
-///
-/// It is where the anchor jumps on a press with `Shift` held, so the selection
-/// then runs from it to the press: a press outside the range keeps the end away
-/// from it and takes in everything between, and one inside keeps the far end and
-/// brings the near one in. Neither turns the selection over.
-///
-/// The two ends are what the press is measured against, and not a point between
-/// them: a middle is a place the selection does not have, and one counted in whole
-/// characters answers the cell it falls in for one end and the other.
-///
-/// Distance is counted over the text and not across the screen — the characters
-/// of every line between, and not the space between two corners — so an end a
-/// line away is further than one a few columns away. Equally far, the start is the
-/// one that stays; a press exactly between the two ends has no far end to name.
-fn farther_end(range: SelectionRange, point: Point, columns: usize) -> Point {
-    let columns = columns.max(1) as i64;
-    let index = |place: Point| place.line.0 as i64 * columns + place.column.0 as i64;
-    let (here, start, end) = (index(point), index(range.start), index(range.end));
+#[derive(Clone, Copy)]
+enum Axis {
+    Both,
+    Horizontal,
+    Vertical,
+}
 
-    match (here - start).abs() >= (here - end).abs() {
-        true => range.start,
-        false => range.end,
+#[derive(Clone, Copy)]
+struct SelectionDrag {
+    kind: SelectionKind,
+    initial: Option<(Point, Point, Point)>,
+    axis: Axis,
+}
+
+/// Return the fixed and moving ends. On a tie keep moving the active end.
+fn ends(a: i64, b: i64, point: i64, active: i64) -> (i64, i64) {
+    let (da, db) = (point.abs_diff(a), point.abs_diff(b));
+    if da < db || (da == db && active == a) {
+        (b, a)
+    } else {
+        (a, b)
     }
 }
 
@@ -2034,10 +2107,8 @@ fn check_size(columns: usize, rows: usize) -> Result<GridSize> {
 
 fn selection_type(kind: SelectionKind) -> SelectionType {
     match kind {
-        SelectionKind::Simple | SelectionKind::Paragraph => SelectionType::Simple,
-        SelectionKind::Semantic => SelectionType::Semantic,
-        SelectionKind::Lines => SelectionType::Lines,
-        SelectionKind::Block => SelectionType::Block,
+        SelectionKind::Block | SelectionKind::BlockWord => SelectionType::Block,
+        _ => SelectionType::Simple,
     }
 }
 

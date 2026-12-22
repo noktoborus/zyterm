@@ -179,7 +179,7 @@ page.
 | drag | selects: 1 press cells, 2 words or OSC 8 labels, 3 lines, 4 paragraphs, decided by the press |
 | drag held at the top or the bottom edge | the page creeps there, and the lines that arrive join the selection |
 | `ctrl` + press | rectangle, and on a link it opens it |
-| `ctrl+shift+alt` + press | rectangle, taken from a program reading the mouse |
+| `ctrl+shift` + press | bypass capture and start a rectangle or switch shape and extend |
 | `shift` + press | moves the nearest end of the selection |
 | held finger | requests the context menu |
 | finger drag | scrolls like the wheel, including while a selection stands |
@@ -198,8 +198,7 @@ because `AltGr` is not reported as `Alt` where a layout has a third level.
 
 The widget tracks a finger from its touch events. The toolkit reports when
 a finger has been held. A second finger cancels single-finger input so the
-caller can handle a pinch. A tap reports a mouse click when a program reads
-the mouse and no selection stands.
+caller can handle a pinch. During mouse capture the widget uses pointer events for touch input.
 
 A selection reaches what is on the page and nothing else, so a pointer held
 against the top or the bottom of the view asks for the line beyond it. The band

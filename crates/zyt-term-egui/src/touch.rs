@@ -12,7 +12,7 @@ pub(crate) enum Action {
 }
 
 #[derive(Clone, Copy)]
-struct Contact {
+pub(crate) struct Contact {
     finger: (TouchDeviceId, TouchId),
     start: Pos2,
     last: Pos2,

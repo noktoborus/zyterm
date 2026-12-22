@@ -102,7 +102,8 @@ run is not drawn meanwhile, as it is not while a form stands.
 The widget counts nearby presses using the toolkit's time and distance
 limits. The emulator finds word, OSC 8, line and paragraph boundaries.
 The window draws handles at the visible ends of the range. It sends
-`SelectMoveEnd` while a handle moves and publishes the selection on release.
+`SelectMoveEnd` once to fix the opposite corner, then `SelectUpdate` until
+release. Each axis can cross independently. Release publishes the selection.
 Mouse selection and handle drags use `selection_scroll` before moving the end.
 The panel sits beside a selected rectangle or at the terminal edge for a text range.
 See [selection gestures](../guide/selection.md).

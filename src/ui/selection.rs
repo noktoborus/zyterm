@@ -21,6 +21,26 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, area: Rect, grid: Rect, cell: Vec
     let block = page.selection_block;
     let size = page.selection_size;
     let bounds = page.selection_bounds;
+    let pin_ids = [true, false].map(|start| ui.scope_id().with(("selection_pin", start)));
+    let active = pin_ids
+        .iter()
+        .position(|id| ui.data(|data| data.get_temp::<Vec2>(id.with("offset")).is_some()));
+    let moving = active.map(|original| {
+        page.selection_edge
+            .and_then(|edge| {
+                if bounds[original] == Some(edge) {
+                    Some(original)
+                } else {
+                    bounds.iter().position(|bound| *bound == Some(edge))
+                }
+            })
+            .or_else(|| {
+                page.selection_anchor
+                    .and_then(|anchor| bounds.iter().position(|bound| *bound == Some(anchor)))
+                    .map(|fixed| 1 - fixed)
+            })
+            .unwrap_or(original)
+    });
     let pins = bounds.map(|bound| {
         bound
             .map(|(column, row)| {
@@ -28,7 +48,10 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, area: Rect, grid: Rect, cell: Vec
             })
             .filter(|point| area.contains(*point))
     });
-    if pins.iter().all(Option::is_none) && !page.cells.iter().any(|cell| cell.selected) {
+    if active.is_none()
+        && pins.iter().all(Option::is_none)
+        && !page.cells.iter().any(|cell| cell.selected)
+    {
         return;
     }
     let block_edges = if block && page.columns > 0 {
@@ -45,8 +68,32 @@ pub fn plate(app: &mut App, ui: &mut egui::Ui, area: Rect, grid: Rect, cell: Vec
     };
     let mut dragging = false;
     for (index, point) in pins.into_iter().enumerate() {
-        if let Some(point) = point {
-            dragging |= pin(app, ui, area, grid, cell, point, index == 0);
+        if point.is_some() || moving == Some(index) {
+            let start = index == 0;
+            let id = if active != moving {
+                pin_ids[1 - index]
+            } else {
+                pin_ids[index]
+            };
+            let left = match (block_edges, point) {
+                (Some((left, right)), Some(point)) if right - left > cell.x * 1.5 => {
+                    point.x < (left + right) * 0.5
+                }
+                _ => start,
+            };
+            dragging |= pin(
+                app,
+                ui,
+                area,
+                grid,
+                cell,
+                Pin {
+                    point,
+                    start,
+                    left,
+                    id,
+                },
+            );
         }
     }
 
@@ -163,20 +210,26 @@ fn pin_position(area: Rect, tip: Pos2, start: bool) -> Pos2 {
     }
 }
 
-fn pin(
-    app: &mut App,
-    ui: &Ui,
-    area: Rect,
-    grid: Rect,
-    cell: Vec2,
-    point: Pos2,
+struct Pin {
+    point: Option<Pos2>,
     start: bool,
-) -> bool {
+    left: bool,
+    id: egui::Id,
+}
+
+fn pin(app: &mut App, ui: &Ui, area: Rect, grid: Rect, cell: Vec2, pin: Pin) -> bool {
+    let Pin {
+        point,
+        start,
+        left,
+        id,
+    } = pin;
     let direction = if start { -1.0 } else { 1.0 };
-    let tip = point + cell * (direction * 0.5);
+    let horizontal = if left { -1.0 } else { 1.0 };
+    let tip = point.unwrap_or_else(|| area.center())
+        + vec2(cell.x * horizontal, cell.y * direction) * 0.5;
     let center = pin_position(area, tip, start);
     let stem = tip - vec2(0.0, cell.y * direction);
-    let id = ui.scope_id().with(("selection_pin", start));
     let offset_id = id.with("offset");
     let label = if start {
         t!("selection.start")
@@ -195,39 +248,55 @@ fn pin(
             let center = rect.center();
             let painter = ui.painter().with_clip_rect(area);
             let stroke = egui::Stroke::new(2.0, color);
-            painter.line_segment([stem, tip], stroke);
-            painter.line_segment([tip, center], stroke);
-            painter.circle_filled(center, PIN_RADIUS, color);
+            if point.is_some() {
+                painter.line_segment([stem, tip], stroke);
+                painter.line_segment([tip, center], stroke);
+                painter.circle_filled(center, PIN_RADIUS, color);
+            }
             response
                 .named(&label)
                 .on_hover_cursor(egui::CursorIcon::Grab)
         })
         .inner;
-    let pointer = response
-        .interact_pointer_pos()
-        .filter(|_| response.dragged());
-    if let Some(scroll) = zyt_term_egui::selection_scroll(ui, &response, area, cell.y, pointer) {
-        app.session.command(scroll);
-    }
     if response.drag_started()
+        && let Some(point) = point
         && let Some(origin) = ui.input(|input| input.pointer.press_origin())
     {
         ui.data_mut(|data| data.insert_temp(offset_id, point - origin));
     }
+    let pointer = response.interact_pointer_pos();
+    let scroll = zyt_term_egui::selection_scroll(
+        ui,
+        &response,
+        area,
+        cell.y,
+        pointer.filter(|_| response.dragged()),
+    );
     if (response.dragged() || response.drag_stopped())
-        && let Some(pointer) = response.interact_pointer_pos()
+        && let Some(pointer) = pointer
         && let Some(offset) = ui.data(|data| data.get_temp::<Vec2>(offset_id))
     {
         let local = (pointer + offset).clamp(area.min, area.max - vec2(0.01, 0.01)) - grid.min;
-        app.session.command(Command::SelectMoveEnd {
-            start,
-            column: (local.x / cell.x) as usize,
-            row: (local.y / cell.y) as usize,
-        });
+        let column = (local.x / cell.x) as usize;
+        let row = (local.y / cell.y) as usize;
+        if response.drag_started() {
+            app.session
+                .command(Command::SelectMoveEnd { start, column, row });
+        }
+        let scrolled = scroll.is_some();
+        if let Some(scroll) = scroll {
+            app.session.command(scroll);
+        }
+        if !response.drag_started() || scrolled {
+            app.session.command(Command::SelectUpdate { column, row });
+        }
         if response.drag_stopped() {
             app.session
                 .ask(crate::session::Purpose::Publish, Command::Copy);
         }
+    }
+    if !response.dragged() {
+        ui.data_mut(|data| data.remove_temp::<Vec2>(offset_id));
     }
     response.dragged()
 }

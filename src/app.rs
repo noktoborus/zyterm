@@ -1320,13 +1320,13 @@ impl App {
     /// Whether the mouse reports a program asked for are answered right now.
     ///
     /// The sign in the status bar says which it is and pressing it turns it
-    /// over; holding `ctrl+shift` turns it over as well, for as long as it is
-    /// held, whichever way it stands. One answer serves the widget and the
+    /// over; holding `ctrl+shift` suspends it for as long as it is
+    /// held. One answer serves the widget and the
     /// sign, so what the pointer does and what the bar says are never two
     /// different things.
     pub fn mouse_reports(&self, context: &egui::Context) -> bool {
         let held = context.input(|input| input.modifiers.ctrl && input.modifiers.shift);
-        self.ui.mouse_reports != held
+        self.ui.mouse_reports && !held
     }
 
     /// Puts the question about a source the window cannot reach in front of it.

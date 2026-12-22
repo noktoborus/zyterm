@@ -13,7 +13,7 @@
 | `ctrl+shift+home` / `end` | take the block to the start or the end of the row its edge stands on |
 | `esc` | leave the selection; that press alone does not reach the device |
 | `Copy`, `Cut`, `Paste` | a keyboard that has keys of its own for them copies and pastes with them; nothing is sent to the device |
-| `ctrl+shift` held | take the mouse from a program reading it, or hand it back |
+| `ctrl+shift` held | temporarily suspend mouse capture |
 | `shift` + wheel | scroll a screen at a time |
 | `ctrl` + wheel | the font of the terminal a size larger or smaller; kept in the settings |
 

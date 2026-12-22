@@ -328,14 +328,11 @@ it spans, so a count and a paste agree. Counting walks as much of the scrollback
 as the selection covers, so the answer is kept until the selection names another
 range or `feed` runs, and a caller may ask once a frame.
 
-`selection_extend` jumps the anchor to the end of the selection further from the
-character pressed on, and the selection then runs from the anchor to it. So a
-press outside adds what lies between, a press inside cuts back to it, and the
-selection never turns over. Which end is further is asked of the two ends, not
-of a point between them, and asked again on every press. The anchor is left
-there, so a drag that begins with the press grows from it, character by
-character whatever the selection was made by. With nothing selected it starts
-one at the anchor, and with no anchor either it does nothing.
+`selection_extend` moves the nearest end by cells. On a tie the last active
+end moves. A rectangle chooses each axis separately. A press beside a side
+moves just that side. With no selection the last anchor stays fixed.
+`Command::SelectExtend` also accepts a unit and a shape toggle. Dragging
+keeps the unit until release. Handles always move by cells.
 
 An anchor is a place in the text, so it moves with the text and is nowhere while
 its line is off the page. The caret of `select_by_key` is kept the same way, and

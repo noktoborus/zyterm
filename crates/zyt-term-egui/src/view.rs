@@ -545,10 +545,17 @@ impl<'a> TerminalView<'a> {
                 .map(|(track, _)| ui.rect_contains_pointer(track))
                 .unwrap_or(false);
         let pinching = ui.input(|input| input.multi_touch().is_some());
-        let touch = crate::touch::read(ui, &response, on_scrollbar, pinching, cell.y);
+        let touch = if grabs_mouse {
+            ui.data_mut(|data| {
+                data.remove::<Option<crate::touch::Contact>>(response.id.with("finger"));
+            });
+            None
+        } else {
+            crate::touch::read(ui, &response, on_scrollbar, pinching, cell.y)
+        };
         if let Some(touch) = touch {
             self.handle_touch(ui, response.id, touch, origin, cell, &mut output);
-        } else if !on_scrollbar && !pinching {
+        } else if !on_scrollbar && (!pinching || grabs_mouse) {
             output.above_top_pressed = above
                 && response.clicked()
                 && response
@@ -742,7 +749,7 @@ impl<'a> TerminalView<'a> {
             .or_else(|| response.interact_pointer_pos())
             .map(|pointer| grid_position(pointer, origin, cell, self.size()));
 
-        if response.hovered() {
+        if response.hovered() && !modes.mouse_report {
             let pages = crate::wheel::notches(ui, response.id.with("pages"), |held| {
                 held.shift && !held.ctrl && !held.command
             });
@@ -784,7 +791,7 @@ impl<'a> TerminalView<'a> {
 
         let held = ui.input(|input| input.modifiers);
         let alt = alt_held(ui, &held);
-        if modes.mouse_report && !forced_block(&held, alt) {
+        if modes.mouse_report && !forced_block(&held) {
             let modifiers = crate::input_map::map_modifiers(&held);
             let mut held = None;
 
@@ -833,7 +840,8 @@ impl<'a> TerminalView<'a> {
             pointer,
         ));
 
-        let extending = extends_selection(&held, alt);
+        let extending =
+            extends_selection(&held, alt) || (held.ctrl && held.shift && self.content.selecting);
 
         if self.links
             && let Some(target) = link_at(self.content, column, row)
@@ -869,15 +877,25 @@ impl<'a> TerminalView<'a> {
                 .then(|| input.pointer.interact_pos())
                 .flatten()
         });
-        let clicks = count_clicks(ui, response.id.with("mouse_click_run"), pointer);
-        let block = block_selection(&held, alt);
+        let clicks = count_clicks(
+            ui,
+            response.id.with(("mouse_click_run", held.ctrl, held.shift)),
+            pointer,
+        );
+        let block = block_selection(&held);
+        let extend = || Command::SelectExtend {
+            column: press_column,
+            row: press_row,
+            unit: drag_kind(clicks, false),
+            toggle: block && clicks == 1,
+        };
 
         let press = (press_column, press_row);
         let to_pointer = Command::SelectUpdate { column, row };
         let commands = &mut output.commands;
         if response.drag_started_by(egui::PointerButton::Primary) {
             commands.push(match extending {
-                true => select_extend(press),
+                true => extend(),
                 false => select_start(drag_kind(clicks, block), press),
             });
             // The pointer has left that cell by now, so the far end goes where it
@@ -888,17 +906,23 @@ impl<'a> TerminalView<'a> {
         } else if response.drag_stopped_by(egui::PointerButton::Primary) {
             commands.push(Command::Copy);
         } else if response.clicked_by(egui::PointerButton::Primary) && extending {
-            commands.extend([select_extend(press), Command::Copy]);
+            commands.extend([extend(), Command::Copy]);
         } else if response.clicked_by(egui::PointerButton::Primary) && output.opened_link.is_none()
         {
-            self.select_click(press, clicks, commands);
+            self.select_click(press, clicks, block, commands);
         }
     }
 
-    fn select_click(&self, (column, row): (usize, usize), clicks: u8, commands: &mut Vec<Command>) {
-        if clicks > 1 {
+    fn select_click(
+        &self,
+        (column, row): (usize, usize),
+        clicks: u8,
+        block: bool,
+        commands: &mut Vec<Command>,
+    ) {
+        if clicks > 1 || block {
             commands.extend([
-                select_start(drag_kind(clicks, false), (column, row)),
+                select_start(drag_kind(clicks, block), (column, row)),
                 Command::Copy,
             ]);
         } else if !self
@@ -962,27 +986,12 @@ impl<'a> TerminalView<'a> {
                     .cell(column, row)
                     .and_then(|cell| cell.image.map(|part| part.id));
             }
-            Action::Tap(pointer) if self.modes().mouse_report && !self.content.selecting => {
-                let (column, row) = position(pointer);
-                for pressed in [true, false] {
-                    if let Some(bytes) = encode_mouse(
-                        MouseButton::Left,
-                        pressed,
-                        column,
-                        row,
-                        zyt_term::Modifiers::default(),
-                        self.modes(),
-                    ) {
-                        output.bytes.extend(bytes);
-                    }
-                }
-            }
             Action::Tap(pointer) if pointer.y < origin.y => {
                 output.above_top_pressed = crate::above::standing(ui, id.with("above_top"));
             }
             Action::Tap(pointer) => {
                 let clicks = count_clicks(ui, id.with("touch_click_run"), Some(pointer));
-                self.select_click(position(pointer), clicks, &mut output.commands);
+                self.select_click(position(pointer), clicks, false, &mut output.commands);
             }
             Action::Scroll(lines, pointer) if lines != 0 => {
                 if self.content.selecting {
@@ -1494,11 +1503,6 @@ fn select_start(kind: SelectionKind, (column, row): (usize, usize)) -> Command {
     Command::SelectStart { kind, column, row }
 }
 
-/// A selection grown to a cell.
-fn select_extend((column, row): (usize, usize)) -> Command {
-    Command::SelectExtend { column, row }
-}
-
 /// The link of a cell together with the text of its run.
 fn link_at(content: &RenderableContent, column: usize, row: usize) -> Option<LinkTarget> {
     let uri = content.link_at(column, row)?.to_string();
@@ -1694,16 +1698,8 @@ fn opens_link(held: &egui::Modifiers, alt: bool) -> bool {
     (held.ctrl || held.command) && !held.shift && !alt
 }
 
-/// Whether the keys held ask for a rectangle rather than a run of text.
-///
-/// `Ctrl` alone asks for one. `Ctrl+Shift` does not, because a caller may have
-/// given that pair a meaning of its own — taking the mouse back from a program
-/// that asked for it is the one this application gives it — so a selection made
-/// while it is held is the ordinary kind. Adding `Alt` to it asks for a
-/// rectangle again: three keys are nothing a pair is pressed by accident.
-fn block_selection(held: &egui::Modifiers, alt: bool) -> bool {
-    let ctrl = held.ctrl || held.command;
-    ctrl && (!held.shift || alt)
+fn block_selection(held: &egui::Modifiers) -> bool {
+    held.ctrl || held.command
 }
 
 /// Whether `Alt` is down, asked of both the state and the key.
@@ -1727,16 +1723,8 @@ fn alt_held(ui: &Ui, held: &egui::Modifiers) -> bool {
         })
 }
 
-/// Whether the keys held take the pointer from a program that asked for it, to
-/// select a rectangle whatever that program wanted with it.
-///
-/// A program holding the mouse holds every button of it, and what is on the
-/// screen under one — a table, a column of numbers, a log with a prefix nobody
-/// wants — is still text somebody may need. `Ctrl+Shift+Alt` is the way to it
-/// that does not depend on the caller having handed the mouse back first: the
-/// press is not reported, it selects.
-fn forced_block(held: &egui::Modifiers, alt: bool) -> bool {
-    (held.ctrl || held.command) && held.shift && alt
+fn forced_block(held: &egui::Modifiers) -> bool {
+    held.ctrl && held.shift
 }
 
 /// What a drag selects, by the press it started from.
@@ -1746,6 +1734,7 @@ fn forced_block(held: &egui::Modifiers, alt: bool) -> bool {
 /// A single press can begin a rectangular drag when the modifier is held.
 fn drag_kind(clicks: u8, block: bool) -> SelectionKind {
     match clicks {
+        2 if block => SelectionKind::BlockWord,
         2 => SelectionKind::Semantic,
         3 => SelectionKind::Lines,
         4 => SelectionKind::Paragraph,
@@ -1833,22 +1822,18 @@ mod tests {
         }
     }
 
-    /// `Ctrl` asks for a rectangle and `Ctrl+Shift` does not, because a caller
-    /// may have given that pair a meaning of its own; `Ctrl+Shift+Alt` asks for
-    /// one again, and asks for it over a program that is holding the mouse.
     #[test]
     fn the_keys_that_ask_for_a_rectangle() {
-        let alt = |keys: &[&str]| keys.contains(&"alt");
-
         for keys in [
             &["ctrl"][..],
             &["ctrl", "alt"][..],
+            &["ctrl", "shift"][..],
             &["ctrl", "shift", "alt"][..],
         ] {
-            assert!(block_selection(&held(keys), alt(keys)), "{keys:?}");
+            assert!(block_selection(&held(keys)), "{keys:?}");
         }
-        for keys in [&["ctrl", "shift"][..], &[][..], &["shift", "alt"][..]] {
-            assert!(!block_selection(&held(keys), alt(keys)), "{keys:?}");
+        for keys in [&[][..], &["shift", "alt"][..]] {
+            assert!(!block_selection(&held(keys)), "{keys:?}");
         }
 
         assert!(!extends_selection(&held(&["ctrl", "shift", "alt"]), true));
@@ -1857,16 +1842,10 @@ mod tests {
         assert!(extends_selection(&held(&["shift"]), false));
         assert!(!extends_selection(&held(&[]), false));
 
-        assert!(forced_block(&held(&["ctrl", "shift", "alt"]), true));
-        assert!(!forced_block(&held(&["ctrl", "alt"]), true));
-        assert!(!forced_block(&held(&["ctrl", "shift"]), false));
-        assert!(!forced_block(&held(&["ctrl"]), false));
-
-        // The right `Alt` of a layout with a third level means `AltGr`, which
-        // the state of the modifiers does not report as `Alt`; the key is
-        // reported all the same, and it is the same three keys held.
-        assert!(block_selection(&held(&["ctrl", "shift"]), true));
-        assert!(forced_block(&held(&["ctrl", "shift"]), true));
+        assert!(forced_block(&held(&["ctrl", "shift", "alt"])));
+        assert!(!forced_block(&held(&["ctrl", "alt"])));
+        assert!(forced_block(&held(&["ctrl", "shift"])));
+        assert!(!forced_block(&held(&["ctrl"])));
     }
 
     /// A point of the screen names the cell it is in and nothing finer, wherever
@@ -1951,7 +1930,7 @@ mod tests {
     fn a_rectangle_is_asked_for_by_one_press_only() {
         assert_eq!(drag_kind(1, true), SelectionKind::Block);
         assert_eq!(drag_kind(1, false), SelectionKind::Simple);
-        assert_eq!(drag_kind(2, true), SelectionKind::Semantic);
+        assert_eq!(drag_kind(2, true), SelectionKind::BlockWord);
         assert_eq!(drag_kind(3, true), SelectionKind::Lines);
     }
 
